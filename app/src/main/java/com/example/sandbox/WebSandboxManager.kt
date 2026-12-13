@@ -1,0 +1,92 @@
+package com.example.sandbox
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.webkit.WebView
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.example.data.local.CloneEntity
+import java.io.File
+
+object WebSandboxManager {
+  const val LOCAL_BUNDLE_PREFIX = "https://appassets.androidplatform.net/web_bundles/"
+
+  fun isMultiProfileSupported(): Boolean {
+    return runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
+      .getOrDefault(false)
+  }
+
+  fun getActiveSandboxProfiles(): List<String> {
+    if (!isMultiProfileSupported()) return emptyList()
+    return runCatching { ProfileStore.getInstance().allProfileNames }.getOrDefault(emptyList())
+  }
+
+  fun deleteSandboxProfile(profileId: String): Boolean {
+    if (!isMultiProfileSupported() || profileId.isBlank()) return false
+    return runCatching { ProfileStore.getInstance().deleteProfile(profileId) }.getOrDefault(false)
+  }
+
+  fun attachProfile(webView: WebView, profileId: String): Boolean {
+    if (!isMultiProfileSupported() || profileId.isBlank()) return false
+    return runCatching {
+        ProfileStore.getInstance().getOrCreateProfile(profileId)
+        WebViewCompat.setProfile(webView, profileId)
+        true
+      }
+      .getOrDefault(false)
+  }
+
+  fun buildLocalBundleUrl(context: Context, entryFilePath: String): String {
+    val bundlesRoot = File(context.filesDir, "web_bundles").canonicalPath + File.separator
+    val entryCanonical = runCatching { File(entryFilePath).canonicalPath }.getOrNull() ?: return ""
+    if (!entryCanonical.startsWith(bundlesRoot)) return ""
+    val relative = entryCanonical.removePrefix(bundlesRoot).replace(File.separatorChar, '/')
+    return "$LOCAL_BUNDLE_PREFIX$relative"
+  }
+
+  fun normalizeUrl(rawInput: String): String {
+    val trimmed = rawInput.trim()
+    if (trimmed.isEmpty()) return ""
+    return if (trimmed.startsWith("http://", ignoreCase = true) ||
+      trimmed.startsWith("https://", ignoreCase = true)
+    ) {
+      trimmed
+    } else {
+      "https://$trimmed"
+    }
+  }
+
+  fun isValidWebUrl(url: String): Boolean {
+    if (url.isBlank()) return false
+    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase()
+    return (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
+  }
+
+  fun launchCloneWindow(context: Context, clone: CloneEntity): Boolean {
+    val normalized = normalizeUrl(clone.webUrl)
+    if (!isValidWebUrl(normalized)) return false
+    val intent =
+      Intent(context, CloneSandboxActivity::class.java).apply {
+        data = Uri.parse("twinspace://clone/${clone.id}")
+        addFlags(
+          Intent.FLAG_ACTIVITY_NEW_DOCUMENT or
+            Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+            Intent.FLAG_ACTIVITY_NEW_TASK
+        )
+        putExtra(CloneSandboxActivity.EXTRA_CLONE_ID, clone.id)
+        putExtra(CloneSandboxActivity.EXTRA_DISPLAY_NAME, clone.displayName)
+        putExtra(CloneSandboxActivity.EXTRA_TARGET_URL, normalized)
+        putExtra(CloneSandboxActivity.EXTRA_PROFILE_ID, clone.sandboxProfileId)
+        putExtra(CloneSandboxActivity.EXTRA_ACCENT_COLOR, clone.badgeColorHex)
+        putExtra(CloneSandboxActivity.EXTRA_DESKTOP_MODE, clone.desktopUserAgent)
+      }
+    return runCatching {
+        context.startActivity(intent)
+        true
+      }
+      .getOrDefault(false)
+  }
+}

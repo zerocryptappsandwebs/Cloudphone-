@@ -1,0 +1,6 @@
+{
+  "name": "TwinSpace",
+  "description": "Clone and run isolated multi-account app workspaces, Android Work Profile apps, and multi-session web sandboxes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
