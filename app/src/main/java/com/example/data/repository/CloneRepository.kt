@@ -19,6 +19,8 @@ import com.example.data.local.WorkspaceTag
 import com.example.profile.DeviceProfileInfo
 import com.example.profile.ProfileAppEntry
 import com.example.profile.WorkProfileManager
+import com.example.sandbox.ActiveSandboxRegistry
+import com.example.sandbox.ActiveSandboxSession
 import com.example.sandbox.WebSandboxManager
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -81,7 +83,10 @@ class CloneRepository(
 
   fun getActiveWebSandboxCount(): Int = WebSandboxManager.getActiveSandboxProfiles().size
 
-  suspend fun importDroppedOrPickedFile(uri: Uri): Result<DroppedImportOutcome> {
+  suspend fun importDroppedOrPickedFile(
+    uri: Uri,
+    keepBackgroundAlive: Boolean = true,
+  ): Result<DroppedImportOutcome> {
     return apkInspector.importDroppedOrPickedFile(uri).map { imported ->
       when (imported) {
         is ImportedFileResult.UnpackedApk -> {
@@ -102,7 +107,7 @@ class CloneRepository(
             )
           val id = cloneDao.insertClone(entity)
           val saved = entity.copy(id = id)
-          val launched = WebSandboxManager.launchCloneWindow(context, saved)
+          val launched = WebSandboxManager.launchCloneWindow(context, saved, keepBackgroundAlive)
           if (launched) {
             cloneDao.recordLaunch(id, System.currentTimeMillis())
           }
@@ -154,7 +159,10 @@ class CloneRepository(
     return ApkActionResult.OpenSystemInstaller(fallbackIntent)
   }
 
-  suspend fun runImportedApk(apk: ImportedApkEntity): ApkActionResult {
+  suspend fun runImportedApk(
+    apk: ImportedApkEntity,
+    keepBackgroundAlive: Boolean = true,
+  ): ApkActionResult {
     if (apk.hasBundledWebApp) {
       val bundleUrl = WebSandboxManager.buildLocalBundleUrl(context, apk.bundledWebEntryPath)
       if (bundleUrl.isNotBlank()) {
@@ -168,18 +176,31 @@ class CloneRepository(
             sandboxProfileId = "twin_apk_${apk.id}",
             webUrl = bundleUrl,
           )
-        if (WebSandboxManager.launchCloneWindow(context, sandboxClone)) {
+        if (WebSandboxManager.launchCloneWindow(context, sandboxClone, keepBackgroundAlive)) {
           return ApkActionResult.LaunchedBundledSandbox(
-            "Running ${apk.appName} directly inside TwinSpace Sandbox"
+            "Running ${apk.appName} in Zerocrypt Cloud Twin"
           )
         }
       }
     }
     if (apkInspector.isPackageInstalled(apk.packageName)) {
-      return if (workProfileManager.launchInSecondaryProfile(apk.packageName)) {
-        ApkActionResult.LaunchedInstalled("Launched ${apk.appName} in Work Profile")
-      } else if (workProfileManager.launchNativeMultiTask(apk.packageName)) {
-        ApkActionResult.LaunchedInstalled("Launched ${apk.appName}")
+      val launchedWork = workProfileManager.launchInSecondaryProfile(apk.packageName)
+      val launchedNative =
+        !launchedWork && workProfileManager.launchNativeMultiTask(apk.packageName)
+      return if (launchedWork || launchedNative) {
+        if (keepBackgroundAlive) {
+          ActiveSandboxRegistry.registerNativeOrExternalSession(
+            context = context,
+            sessionKey = "apk_${apk.id}",
+            cloneId = 900000L + apk.id,
+            displayName = apk.appName,
+            packageName = apk.packageName,
+          )
+        }
+        ApkActionResult.LaunchedInstalled(
+          if (launchedWork) "Launched ${apk.appName} in Work Profile"
+          else "Launched ${apk.appName}"
+        )
       } else {
         ApkActionResult.Failed("Installed package ${apk.appName} has no launcher activity")
       }
@@ -312,19 +333,38 @@ class CloneRepository(
   }
 
   suspend fun deleteClone(clone: CloneEntity) {
+    ActiveSandboxRegistry.stopSession(
+      context,
+      ActiveSandboxRegistry.sessionKeyForClone(clone.id),
+    )
     WebSandboxManager.deleteSandboxProfile(clone.sandboxProfileId)
     cloneDao.deleteCloneById(clone.id)
   }
 
-  suspend fun launchClone(clone: CloneEntity): CloneLaunchResult {
+  suspend fun launchClone(
+    clone: CloneEntity,
+    keepBackgroundAlive: Boolean = true,
+  ): CloneLaunchResult {
     return when (clone.modeEnum) {
       CloneEngineMode.WEB_SANDBOX -> {
         val url = WebSandboxManager.normalizeUrl(clone.webUrl)
         if (!WebSandboxManager.isValidWebUrl(url)) {
           CloneLaunchResult.NeedsWebUrl(clone)
-        } else if (WebSandboxManager.launchCloneWindow(context, clone.copy(webUrl = url))) {
+        } else if (
+          WebSandboxManager.launchCloneWindow(
+            context,
+            clone.copy(webUrl = url),
+            keepBackgroundAlive,
+          )
+        ) {
           cloneDao.recordLaunch(clone.id, System.currentTimeMillis())
-          CloneLaunchResult.Launched("Running ${clone.displayName} inside TwinSpace Sandbox")
+          CloneLaunchResult.Launched(
+            if (keepBackgroundAlive) {
+              "Running ${clone.displayName} (stays active in background)"
+            } else {
+              "Running ${clone.displayName} in Zerocrypt Cloud Twin"
+            }
+          )
         } else {
           CloneLaunchResult.Failed("Unable to open sandbox window for ${clone.displayName}")
         }
@@ -337,6 +377,16 @@ class CloneRepository(
               workProfileManager.launchInSecondaryProfile(clone.sourcePackageName))
         if (launched) {
           cloneDao.recordLaunch(clone.id, System.currentTimeMillis())
+          if (keepBackgroundAlive) {
+            ActiveSandboxRegistry.registerNativeOrExternalSession(
+              context = context,
+              sessionKey = ActiveSandboxRegistry.sessionKeyForClone(clone.id),
+              cloneId = clone.id,
+              displayName = clone.displayName,
+              packageName = clone.sourcePackageName,
+              accentColorHex = clone.badgeColorHex,
+            )
+          }
           CloneLaunchResult.Launched("Launched ${clone.displayName} in Work Profile")
         } else {
           CloneLaunchResult.NeedsWorkProfile(clone)
@@ -346,11 +396,44 @@ class CloneRepository(
       CloneEngineMode.MULTI_TASK -> {
         if (workProfileManager.launchNativeMultiTask(clone.sourcePackageName)) {
           cloneDao.recordLaunch(clone.id, System.currentTimeMillis())
+          if (keepBackgroundAlive) {
+            ActiveSandboxRegistry.registerNativeOrExternalSession(
+              context = context,
+              sessionKey = ActiveSandboxRegistry.sessionKeyForClone(clone.id),
+              cloneId = clone.id,
+              displayName = clone.displayName,
+              packageName = clone.sourcePackageName,
+              accentColorHex = clone.badgeColorHex,
+            )
+          }
           CloneLaunchResult.Launched("Opened device app for ${clone.displayName}")
         } else {
           CloneLaunchResult.Failed("App ${clone.sourcePackageName} is not available to launch")
         }
       }
     }
+  }
+
+  fun resumeActiveSession(session: ActiveSandboxSession, keepBackgroundAlive: Boolean): Boolean {
+    return if (session.isWebSession) {
+      WebSandboxManager.launchCloneWindow(
+        context,
+        ActiveSandboxRegistry.toCloneEntity(session),
+        keepBackgroundAlive,
+      )
+    } else if (session.packageName.isNotBlank()) {
+      workProfileManager.launchInSecondaryProfile(session.packageName) ||
+        workProfileManager.launchNativeMultiTask(session.packageName)
+    } else {
+      false
+    }
+  }
+
+  fun stopActiveSession(sessionKey: String) {
+    ActiveSandboxRegistry.stopSession(context, sessionKey)
+  }
+
+  fun stopAllActiveSessions() {
+    ActiveSandboxRegistry.stopAllSessions(context)
   }
 }

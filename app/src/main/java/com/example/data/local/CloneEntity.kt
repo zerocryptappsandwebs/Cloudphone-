@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 enum class CloneEngineMode(val label: String, val subtitle: String) {
   WEB_SANDBOX(
     label = "In-App Sandbox",
-    subtitle = "Runs inside TwinSpace with isolated cookies, logins & storage",
+    subtitle = "Runs inside Zerocrypt Cloud Twin with isolated cookies, logins & storage",
   ),
   WORK_PROFILE(
     label = "Work Profile",

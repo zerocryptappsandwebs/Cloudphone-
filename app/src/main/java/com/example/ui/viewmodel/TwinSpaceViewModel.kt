@@ -26,6 +26,8 @@ import com.example.data.repository.DroppedImportOutcome
 import com.example.profile.DeviceProfileInfo
 import com.example.profile.ProfileAppEntry
 import com.example.profile.WorkProfileManager
+import com.example.sandbox.ActiveSandboxRegistry
+import com.example.sandbox.ActiveSandboxSession
 import com.example.sandbox.WebSandboxManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,6 +53,7 @@ data class TwinSpaceUiState(
   val isProfileOwner: Boolean = false,
   val canProvisionWorkProfile: Boolean = false,
   val vaultSettings: VaultSettings = VaultSettings(),
+  val activeSessions: List<ActiveSandboxSession> = emptyList(),
   val pendingPinUnlockClone: CloneEntity? = null,
   val needsWorkProfileGuideFor: CloneEntity? = null,
   val pendingEditUrlFor: CloneEntity? = null,
@@ -96,12 +99,14 @@ class TwinSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         repository.clonesFlow,
         repository.importedApksFlow,
         preferencesRepository.settingsFlow,
+        ActiveSandboxRegistry.sessions,
         internalState,
-      ) { clones, apks, settings, local ->
+      ) { clones, apks, settings, sessions, local ->
         local.copy(
           clones = clones,
           importedApks = apks,
           vaultSettings = settings,
+          activeSessions = sessions,
         )
       }
       .stateIn(
@@ -146,7 +151,8 @@ class TwinSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     viewModelScope.launch {
       try {
         internalState.update { it.copy(isImportingApk = true) }
-        val result = repository.importDroppedOrPickedFile(uri)
+        val result =
+          repository.importDroppedOrPickedFile(uri, uiState.value.vaultSettings.keepBackgroundAlive)
         internalState.update { it.copy(isImportingApk = false) }
         result
           .onSuccess { outcome ->
@@ -161,7 +167,7 @@ class TwinSpaceViewModel(application: Application) : AndroidViewModel(applicatio
               is DroppedImportOutcome.HtmlSandboxLaunched -> {
                 refreshEnvironment()
                 if (outcome.launched) {
-                  postMessage("Running ${outcome.clone.displayName} inside TwinSpace Sandbox")
+                  postMessage("Running ${outcome.clone.displayName} in Zerocrypt Cloud Twin")
                 } else {
                   postMessage("Saved ${outcome.clone.displayName} in Clones workspace")
                 }
@@ -230,7 +236,8 @@ class TwinSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun runOrInstallApk(apk: ImportedApkEntity) {
     viewModelScope.launch {
-      when (val action = repository.runImportedApk(apk)) {
+      val keepAlive = uiState.value.vaultSettings.keepBackgroundAlive
+      when (val action = repository.runImportedApk(apk, keepAlive)) {
         is ApkActionResult.LaunchedInstalled -> postMessage(action.message)
         is ApkActionResult.LaunchedBundledSandbox -> postMessage(action.message)
         is ApkActionResult.InstallSessionStarted -> postMessage(action.message)
@@ -425,7 +432,8 @@ class TwinSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 
   private fun executeLaunchClone(clone: CloneEntity) {
     viewModelScope.launch {
-      when (val result = repository.launchClone(clone)) {
+      val keepAlive = uiState.value.vaultSettings.keepBackgroundAlive
+      when (val result = repository.launchClone(clone, keepAlive)) {
         is CloneLaunchResult.Launched -> {
           refreshEnvironment()
           postMessage(result.message)
@@ -443,8 +451,48 @@ class TwinSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
+  fun resumeActiveSession(session: ActiveSandboxSession) {
+    val resumed =
+      repository.resumeActiveSession(session, uiState.value.vaultSettings.keepBackgroundAlive)
+    if (!resumed) {
+      postMessage("Unable to resume ${session.displayName}")
+    }
+  }
+
+  fun stopActiveSession(sessionKey: String) {
+    repository.stopActiveSession(sessionKey)
+    postMessage("Stopped background clone session")
+  }
+
+  fun stopAllActiveSessions() {
+    repository.stopAllActiveSessions()
+    postMessage("Stopped all background sessions")
+  }
+
+  fun setKeepBackgroundAlive(enabled: Boolean) {
+    viewModelScope.launch {
+      preferencesRepository.setKeepBackgroundAlive(enabled)
+      if (!enabled) {
+        repository.stopAllActiveSessions()
+      }
+      postMessage(
+        if (enabled) "Background execution enabled for clones & APKed apps"
+        else "Background keep-alive disabled"
+      )
+    }
+  }
+
   fun launchSecondaryProfileApp(entry: ProfileAppEntry) {
     if (repository.workProfileManager.launchProfileEntry(entry)) {
+      if (uiState.value.vaultSettings.keepBackgroundAlive) {
+        ActiveSandboxRegistry.registerNativeOrExternalSession(
+          context = getApplication(),
+          sessionKey = "profile_${entry.packageName}",
+          cloneId = entry.packageName.hashCode().toLong(),
+          displayName = entry.label,
+          packageName = entry.packageName,
+        )
+      }
       postMessage("Launched ${entry.label} in isolated profile")
     } else {
       postMessage("Unable to launch ${entry.label} in Work Profile")

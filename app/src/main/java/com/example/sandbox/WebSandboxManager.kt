@@ -82,24 +82,38 @@ object WebSandboxManager {
     return (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
   }
 
-  fun launchCloneWindow(context: Context, clone: CloneEntity): Boolean {
+  fun buildLaunchIntent(
+    context: Context,
+    clone: CloneEntity,
+    keepAliveInBackground: Boolean = true,
+  ): Intent {
+    val normalized = normalizeUrl(clone.webUrl)
+    return Intent(context, CloneSandboxActivity::class.java).apply {
+      data = "twinspace://clone/${clone.id}".toUri()
+      addFlags(
+        Intent.FLAG_ACTIVITY_NEW_DOCUMENT or
+          Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+          Intent.FLAG_ACTIVITY_NEW_TASK or
+          Intent.FLAG_ACTIVITY_RETAIN_IN_RECENTS
+      )
+      putExtra(CloneSandboxActivity.EXTRA_CLONE_ID, clone.id)
+      putExtra(CloneSandboxActivity.EXTRA_DISPLAY_NAME, clone.displayName)
+      putExtra(CloneSandboxActivity.EXTRA_TARGET_URL, normalized)
+      putExtra(CloneSandboxActivity.EXTRA_PROFILE_ID, clone.sandboxProfileId)
+      putExtra(CloneSandboxActivity.EXTRA_ACCENT_COLOR, clone.badgeColorHex)
+      putExtra(CloneSandboxActivity.EXTRA_DESKTOP_MODE, clone.desktopUserAgent)
+      putExtra(CloneSandboxActivity.EXTRA_KEEP_BACKGROUND_ALIVE, keepAliveInBackground)
+    }
+  }
+
+  fun launchCloneWindow(
+    context: Context,
+    clone: CloneEntity,
+    keepAliveInBackground: Boolean = true,
+  ): Boolean {
     val normalized = normalizeUrl(clone.webUrl)
     if (!isValidWebUrl(normalized)) return false
-    val intent =
-      Intent(context, CloneSandboxActivity::class.java).apply {
-        data = "twinspace://clone/${clone.id}".toUri()
-        addFlags(
-          Intent.FLAG_ACTIVITY_NEW_DOCUMENT or
-            Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
-            Intent.FLAG_ACTIVITY_NEW_TASK
-        )
-        putExtra(CloneSandboxActivity.EXTRA_CLONE_ID, clone.id)
-        putExtra(CloneSandboxActivity.EXTRA_DISPLAY_NAME, clone.displayName)
-        putExtra(CloneSandboxActivity.EXTRA_TARGET_URL, normalized)
-        putExtra(CloneSandboxActivity.EXTRA_PROFILE_ID, clone.sandboxProfileId)
-        putExtra(CloneSandboxActivity.EXTRA_ACCENT_COLOR, clone.badgeColorHex)
-        putExtra(CloneSandboxActivity.EXTRA_DESKTOP_MODE, clone.desktopUserAgent)
-      }
+    val intent = buildLaunchIntent(context, clone, keepAliveInBackground)
     return runCatching {
         context.startActivity(intent)
         true

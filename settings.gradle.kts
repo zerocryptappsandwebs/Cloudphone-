@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "TwinSpace"
+rootProject.name = "Zerocrypt Cloud Twin"
 
 include(":app")

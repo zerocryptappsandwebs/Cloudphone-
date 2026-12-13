@@ -1,9 +1,13 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -69,6 +73,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -321,6 +326,27 @@ fun TwinSpaceApp(
         }
       }
 
+    val notificationPermissionLauncher =
+      rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    var notificationPromptShown by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.activeSessions.size, uiState.vaultSettings.keepBackgroundAlive) {
+      if (
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+          !notificationPromptShown &&
+          uiState.activeSessions.isNotEmpty() &&
+          uiState.vaultSettings.keepBackgroundAlive
+      ) {
+        val granted =
+          ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+          notificationPromptShown = true
+          notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+      }
+    }
+
     val workProfileLauncher =
       rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         viewModel.refreshEnvironment()
@@ -341,6 +367,15 @@ fun TwinSpaceApp(
       }
     }
 
+    BackHandler(
+      enabled =
+        backStackEntry?.destination?.hasRoute(ClonesRoute::class) == true &&
+          uiState.activeSessions.isNotEmpty() &&
+          uiState.vaultSettings.keepBackgroundAlive
+    ) {
+      (context as? ComponentActivity)?.moveTaskToBack(true)
+    }
+
     LaunchedEffect(uiState.pendingInspectApk) {
       val apk = uiState.pendingInspectApk ?: return@LaunchedEffect
       inspectedApk = apk
@@ -350,7 +385,9 @@ fun TwinSpaceApp(
     LaunchedEffect(uiState.pendingEditUrlFor) {
       val editClone = uiState.pendingEditUrlFor ?: return@LaunchedEffect
       activeCloneSheet = CloneSheetTarget.EditClone(editClone)
-      viewModel.postMessage("Enter the web URL to run ${editClone.displayName} inside TwinSpace")
+      viewModel.postMessage(
+        "Enter the web URL to run ${editClone.displayName} inside Zerocrypt Cloud Twin"
+      )
       viewModel.clearPendingEditUrl()
     }
 
@@ -452,6 +489,9 @@ fun TwinSpaceApp(
                   },
                   onResetSandbox = viewModel::resetCloneSandbox,
                   onDeleteClone = viewModel::deleteClone,
+                  onResumeActiveSession = viewModel::resumeActiveSession,
+                  onStopActiveSession = viewModel::stopActiveSession,
+                  onStopAllSessions = viewModel::stopAllActiveSessions,
                   onBrowseAppsClick = { navigateToTopRoute(AppsRoute) },
                   onImportApkClick = openApkPicker,
                   onCreateCustomWebClone = {
@@ -494,6 +534,7 @@ fun TwinSpaceApp(
                   onSaveVaultPin = viewModel::setVaultPin,
                   onRemoveVaultPin = { viewModel.setVaultPin("") },
                   onSelectThemeMode = viewModel::setThemeMode,
+                  onToggleKeepBackgroundAlive = viewModel::setKeepBackgroundAlive,
                 )
               }
             }
@@ -532,7 +573,7 @@ fun TwinSpaceApp(
             ) {
               Icon(
                 imageVector = Icons.Default.UploadFile,
-                contentDescription = "Drop file to run in TwinSpace",
+                contentDescription = "Drop file to run in Zerocrypt Cloud Twin",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(48.dp),
               )
@@ -591,7 +632,7 @@ fun TwinSpaceApp(
         title = { Text("Allow App Installation") },
         text = {
           Text(
-            "To install a native unpacked APK onto your device, Android requires enabling \"Allow from this source\" for TwinSpace."
+            "To install a native unpacked APK onto your device, Android requires enabling \"Allow from this source\" for Zerocrypt Cloud Twin."
           )
         },
         confirmButton = {

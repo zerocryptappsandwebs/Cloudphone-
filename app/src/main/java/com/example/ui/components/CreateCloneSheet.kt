@@ -232,7 +232,7 @@ fun CreateCloneSheet(
               when (mode) {
                 CloneEngineMode.WORK_PROFILE ->
                   if (hasSecondaryOsProfile) "Native OS Isolation" else "Setup in Profiles"
-                CloneEngineMode.WEB_SANDBOX -> "Runs Inside TwinSpace"
+                CloneEngineMode.WEB_SANDBOX -> "Runs In-App"
                 CloneEngineMode.MULTI_TASK -> "Opens Official App"
               }
             Surface(

@@ -1,20 +1,10 @@
 package com.example.sandbox
 
-import android.annotation.SuppressLint
 import android.app.ActivityManager
-import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
 import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.webkit.WebViewAssetLoader
-import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -44,6 +34,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
@@ -72,32 +63,79 @@ import com.example.ui.theme.TwinSpaceTheme
 
 class CloneSandboxActivity : ComponentActivity() {
   private var webViewRef: WebView? = null
+  private var cloneId: Long = 0L
+  private var sessionKey: String = ""
+  private var keepAliveInBackground: Boolean = true
+  private var stopSessionOnExit: Boolean = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
 
+    cloneId = intent.getLongExtra(EXTRA_CLONE_ID, System.currentTimeMillis())
+    sessionKey = ActiveSandboxRegistry.sessionKeyForClone(cloneId)
     val displayName = intent.getStringExtra(EXTRA_DISPLAY_NAME) ?: "Clone Sandbox"
     val initialUrl = intent.getStringExtra(EXTRA_TARGET_URL) ?: "https://example.com"
     val profileId = intent.getStringExtra(EXTRA_PROFILE_ID) ?: "twin_default"
     val accentHex = intent.getLongExtra(EXTRA_ACCENT_COLOR, 0xFF38BDF8)
     val initialDesktopMode = intent.getBooleanExtra(EXTRA_DESKTOP_MODE, false)
+    keepAliveInBackground = intent.getBooleanExtra(EXTRA_KEEP_BACKGROUND_ALIVE, true)
 
     applyTaskDescription(displayName, accentHex)
 
     setContent {
       TwinSpaceTheme(darkTheme = true) {
         SandboxContainerScreen(
+          cloneId = cloneId,
           cloneName = displayName,
           initialUrl = initialUrl,
           profileId = profileId,
+          accentHex = accentHex,
           accentColor = Color(accentHex),
           initialDesktopMode = initialDesktopMode,
-          onWebViewCreated = { webViewRef = it },
-          onClose = { finishAndRemoveTask() },
+          keepAliveInBackground = keepAliveInBackground,
+          onWebViewReady = { webViewRef = it },
+          onMinimizeToBackground = {
+            if (keepAliveInBackground) {
+              moveTaskToBack(true)
+            } else {
+              stopSessionOnExit = true
+              finishAndRemoveTask()
+            }
+          },
+          onStopAndClose = {
+            stopSessionOnExit = true
+            finishAndRemoveTask()
+          },
         )
       }
     }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    webViewRef?.onResume()
+    webViewRef?.resumeTimers()
+  }
+
+  override fun onPause() {
+    super.onPause()
+    if (keepAliveInBackground && !stopSessionOnExit) {
+      webViewRef?.onResume()
+      webViewRef?.resumeTimers()
+    } else {
+      webViewRef?.onPause()
+    }
+  }
+
+  override fun onDestroy() {
+    if (stopSessionOnExit || !keepAliveInBackground) {
+      ActiveSandboxRegistry.stopSession(applicationContext, sessionKey)
+    } else {
+      ActiveSandboxRegistry.detachActivityKeepAlive(applicationContext, sessionKey)
+    }
+    webViewRef = null
+    super.onDestroy()
   }
 
   @Suppress("DEPRECATION")
@@ -115,15 +153,6 @@ class CloneSandboxActivity : ComponentActivity() {
     }
   }
 
-  override fun onDestroy() {
-    webViewRef?.apply {
-      stopLoading()
-      destroy()
-    }
-    webViewRef = null
-    super.onDestroy()
-  }
-
   companion object {
     const val EXTRA_CLONE_ID = "extra_clone_id"
     const val EXTRA_DISPLAY_NAME = "extra_display_name"
@@ -131,19 +160,23 @@ class CloneSandboxActivity : ComponentActivity() {
     const val EXTRA_PROFILE_ID = "extra_profile_id"
     const val EXTRA_ACCENT_COLOR = "extra_accent_color"
     const val EXTRA_DESKTOP_MODE = "extra_desktop_mode"
+    const val EXTRA_KEEP_BACKGROUND_ALIVE = "extra_keep_background_alive"
   }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun SandboxContainerScreen(
+  cloneId: Long,
   cloneName: String,
   initialUrl: String,
   profileId: String,
+  accentHex: Long,
   accentColor: Color,
   initialDesktopMode: Boolean,
-  onWebViewCreated: (WebView) -> Unit,
-  onClose: () -> Unit,
+  keepAliveInBackground: Boolean,
+  onWebViewReady: (WebView) -> Unit,
+  onMinimizeToBackground: () -> Unit,
+  onStopAndClose: () -> Unit,
 ) {
   var currentUrl by remember { mutableStateOf(initialUrl) }
   var pageTitle by remember { mutableStateOf(cloneName) }
@@ -160,7 +193,7 @@ private fun SandboxContainerScreen(
     if (wv != null && wv.canGoBack()) {
       wv.goBack()
     } else {
-      onClose()
+      onMinimizeToBackground()
     }
   }
 
@@ -186,15 +219,18 @@ private fun SandboxContainerScreen(
           )
           Spacer(modifier = Modifier.width(8.dp))
           Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
               Text(
                 text = cloneName,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
               )
-              Spacer(modifier = Modifier.width(6.dp))
               Surface(
                 shape = RoundedCornerShape(6.dp),
                 color = accentColor.copy(alpha = 0.16f),
@@ -205,6 +241,19 @@ private fun SandboxContainerScreen(
                   color = accentColor,
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
+              }
+              if (keepAliveInBackground) {
+                Surface(
+                  shape = RoundedCornerShape(6.dp),
+                  color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+                ) {
+                  Text(
+                    text = "BG LIVE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                  )
+                }
               }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -232,10 +281,7 @@ private fun SandboxContainerScreen(
             onClick = {
               val next = !desktopMode
               desktopMode = next
-              webViewInstance?.let { wv ->
-                applyUserAgent(wv.settings, next)
-                wv.reload()
-              }
+              ActiveSandboxRegistry.setDesktopMode(cloneId, next)
             },
             modifier = Modifier.testTag("sandbox_desktop_toggle"),
           ) {
@@ -246,14 +292,7 @@ private fun SandboxContainerScreen(
           }
           IconButton(
             onClick = {
-              webViewInstance?.clearCache(true)
-              if (multiProfileAttached) {
-                WebSandboxManager.deleteSandboxProfile(profileId)
-                webViewInstance?.let { WebSandboxManager.attachProfile(it, profileId) }
-              } else {
-                CookieManager.getInstance().removeAllCookies(null)
-              }
-              webViewInstance?.loadUrl(initialUrl)
+              ActiveSandboxRegistry.resetWebViewStorage(cloneId, profileId, initialUrl)
             },
             modifier = Modifier.testTag("sandbox_reset_button"),
           ) {
@@ -262,13 +301,24 @@ private fun SandboxContainerScreen(
               contentDescription = "Clear sandbox data",
             )
           }
+          if (keepAliveInBackground) {
+            IconButton(
+              onClick = onMinimizeToBackground,
+              modifier = Modifier.testTag("sandbox_minimize_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = "Keep running in background",
+              )
+            }
+          }
           IconButton(
-            onClick = onClose,
+            onClick = onStopAndClose,
             modifier = Modifier.testTag("sandbox_close_button"),
           ) {
             Icon(
               imageVector = Icons.Default.Close,
-              contentDescription = "Close clone window",
+              contentDescription = "Stop and close clone window",
             )
           }
         }
@@ -286,92 +336,44 @@ private fun SandboxContainerScreen(
       AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { ctx ->
-          WebView(ctx).apply {
-            layoutParams =
-              ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-              )
-            multiProfileAttached = WebSandboxManager.attachProfile(this, profileId)
-            settings.apply {
-              javaScriptEnabled = true
-              domStorageEnabled = true
-              databaseEnabled = true
-              useWideViewPort = true
-              loadWithOverviewMode = true
-              setSupportZoom(true)
-              builtInZoomControls = true
-              displayZoomControls = false
-              applyUserAgent(this, desktopMode)
-            }
-            CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-            setDownloadListener { _, _, _, mimeType, _ ->
-              sandboxNotice =
-                if (mimeType.contains("package-archive")) {
-                  "Load .apk files via Apps -> Load APK to unpack & run"
-                } else {
-                  "Direct file download blocked inside isolated sandbox"
-                }
-            }
-
-            webChromeClient =
-              object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                  loadProgress = newProgress
-                }
-
-                override fun onReceivedTitle(view: WebView?, title: String?) {
-                  if (!title.isNullOrBlank()) pageTitle = title
-                }
+          val callbacks =
+            object : SandboxWebCallbacks {
+              override fun onProgressChanged(progress: Int) {
+                loadProgress = progress
               }
 
-            val assetLoader =
-              WebViewAssetLoader.Builder()
-                .addPathHandler(
-                  "/web_bundles/",
-                  WebViewAssetLoader.InternalStoragePathHandler(
-                    ctx,
-                    File(ctx.filesDir, "web_bundles"),
-                  ),
-                )
-                .build()
-
-            webViewClient =
-              object : WebViewClient() {
-                override fun shouldInterceptRequest(
-                  view: WebView?,
-                  request: WebResourceRequest?,
-                ): WebResourceResponse? {
-                  val url = request?.url ?: return null
-                  return assetLoader.shouldInterceptRequest(url)
-                }
-
-                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                  if (!url.isNullOrBlank()) currentUrl = url
-                  canGoBack = view?.canGoBack() == true
-                  canGoForward = view?.canGoForward() == true
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                  if (!url.isNullOrBlank()) currentUrl = url
-                  canGoBack = view?.canGoBack() == true
-                  canGoForward = view?.canGoForward() == true
-                }
-
-                override fun shouldOverrideUrlLoading(
-                  view: WebView?,
-                  request: WebResourceRequest?,
-                ): Boolean {
-                  val scheme = request?.url?.scheme?.lowercase()
-                  return scheme != "http" && scheme != "https"
-                }
+              override fun onPageMetadataChanged(
+                title: String?,
+                url: String?,
+                navBack: Boolean,
+                navForward: Boolean,
+              ) {
+                if (!title.isNullOrBlank()) pageTitle = title
+                if (!url.isNullOrBlank()) currentUrl = url
+                canGoBack = navBack
+                canGoForward = navForward
               }
 
-            loadUrl(initialUrl)
-            webViewInstance = this
-            onWebViewCreated(this)
-          }
+              override fun onNotice(message: String) {
+                sandboxNotice = message
+              }
+            }
+          val wv =
+            ActiveSandboxRegistry.acquireOrCreateWebView(
+              activityContext = ctx,
+              cloneId = cloneId,
+              displayName = cloneName,
+              initialUrl = initialUrl,
+              profileId = profileId,
+              accentColorHex = accentHex,
+              initialDesktopMode = initialDesktopMode,
+              callbacks = callbacks,
+              onProfileAttached = { attached -> multiProfileAttached = attached },
+            )
+          (wv.parent as? ViewGroup)?.removeView(wv)
+          webViewInstance = wv
+          onWebViewReady(wv)
+          wv
         },
       )
     }
@@ -421,13 +423,4 @@ private fun SandboxContainerScreen(
       }
     }
   }
-}
-
-private fun applyUserAgent(settings: WebSettings, desktopMode: Boolean) {
-  settings.userAgentString =
-    if (desktopMode) {
-      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-    } else {
-      null
-    }
 }

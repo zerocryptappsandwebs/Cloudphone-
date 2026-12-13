@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
@@ -37,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -65,6 +67,7 @@ fun ProfilesVaultScreen(
   onSaveVaultPin: (String) -> Unit,
   onRemoveVaultPin: () -> Unit,
   onSelectThemeMode: (ThemeMode) -> Unit,
+  onToggleKeepBackgroundAlive: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var showPinDialog by remember { mutableStateOf(false) }
@@ -145,7 +148,7 @@ fun ProfilesVaultScreen(
                 Text(
                   text =
                     if (uiState.isProfileOwner) {
-                      "TwinSpace is managing an isolated OS Work Profile"
+                      "Zerocrypt Cloud Twin is managing an isolated OS Work Profile"
                     } else {
                       "Provision a native Android Work Profile to run full duplicate native apps with separate OS storage"
                     },
@@ -299,6 +302,46 @@ fun ProfilesVaultScreen(
               ) {
                 Text(if (uiState.vaultSettings.hasVaultPin) "Manage" else "Set PIN")
               }
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f),
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Bolt,
+                  contentDescription = "Keep clones alive in background",
+                  tint = MaterialTheme.colorScheme.tertiary,
+                )
+                Column {
+                  Text(
+                    text = "Background Persistent Runtime",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                  Text(
+                    text =
+                      if (uiState.vaultSettings.keepBackgroundAlive) {
+                        "Cloned & APKed apps keep running in background when you quit (${uiState.activeSessions.size} active)"
+                      } else {
+                        "Sessions close when exiting clone windows"
+                      },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+              Switch(
+                checked = uiState.vaultSettings.keepBackgroundAlive,
+                onCheckedChange = onToggleKeepBackgroundAlive,
+                modifier = Modifier.testTag("keep_background_alive_switch"),
+              )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

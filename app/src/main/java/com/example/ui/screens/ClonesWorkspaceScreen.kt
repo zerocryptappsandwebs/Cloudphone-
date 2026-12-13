@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.Button
@@ -53,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +76,8 @@ import com.example.R
 import com.example.data.local.CloneEngineMode
 import com.example.data.local.CloneEntity
 import com.example.data.local.WorkspaceTag
+import com.example.sandbox.ActiveSandboxRegistry
+import com.example.sandbox.ActiveSandboxSession
 import com.example.ui.components.AppIconImage
 import com.example.ui.viewmodel.TwinSpaceUiState
 
@@ -85,6 +90,9 @@ fun ClonesWorkspaceScreen(
   onEditClone: (CloneEntity) -> Unit,
   onResetSandbox: (CloneEntity) -> Unit,
   onDeleteClone: (CloneEntity) -> Unit,
+  onResumeActiveSession: (ActiveSandboxSession) -> Unit,
+  onStopActiveSession: (String) -> Unit,
+  onStopAllSessions: () -> Unit,
   onBrowseAppsClick: () -> Unit,
   onImportApkClick: () -> Unit,
   onCreateCustomWebClone: () -> Unit,
@@ -104,9 +112,21 @@ fun ClonesWorkspaceScreen(
         WorkspaceStatusBanner(
           totalClones = uiState.clones.size,
           osProfileCount = uiState.deviceProfiles.size,
+          activeBackgroundCount = uiState.activeSessions.size,
           multiProfileWebSupported = uiState.multiProfileWebSupported,
           onOpenProfilesTab = onOpenProfilesTab,
         )
+      }
+
+      if (uiState.activeSessions.isNotEmpty()) {
+        item {
+          ActiveBackgroundSessionsCard(
+            sessions = uiState.activeSessions,
+            onResumeSession = onResumeActiveSession,
+            onStopSession = onStopActiveSession,
+            onStopAll = onStopAllSessions,
+          )
+        }
       }
 
       if (uiState.clones.isNotEmpty()) {
@@ -154,9 +174,14 @@ fun ClonesWorkspaceScreen(
               if (clone.sourcePackageName.isNotBlank()) loadAppIcon(clone.sourcePackageName)
               else null
             }
+          val isBackgroundLive =
+            uiState.activeSessions.any {
+              it.sessionKey == ActiveSandboxRegistry.sessionKeyForClone(clone.id)
+            }
           CloneInstanceCard(
             clone = clone,
             appIcon = icon,
+            isBackgroundLive = isBackgroundLive,
             onRun = { onLaunchClone(clone) },
             onEdit = { onEditClone(clone) },
             onReset = { onResetSandbox(clone) },
@@ -174,6 +199,7 @@ fun ClonesWorkspaceScreen(
 private fun WorkspaceStatusBanner(
   totalClones: Int,
   osProfileCount: Int,
+  activeBackgroundCount: Int,
   multiProfileWebSupported: Boolean,
   onOpenProfilesTab: () -> Unit,
 ) {
@@ -191,7 +217,7 @@ private fun WorkspaceStatusBanner(
     Box(modifier = Modifier.fillMaxWidth()) {
       Image(
         painter = painterResource(id = R.drawable.img_sandbox_hero_1797180505538),
-        contentDescription = "TwinSpace sandbox architecture banner",
+        contentDescription = "Zerocrypt Cloud Twin sandbox architecture banner",
         contentScale = ContentScale.Crop,
         alpha = 0.28f,
         modifier = Modifier.matchParentSize(),
@@ -220,12 +246,12 @@ private fun WorkspaceStatusBanner(
         ) {
           Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "TwinSpace Vault",
+              text = "Zerocrypt Cloud Twin",
               style = MaterialTheme.typography.headlineSmall,
               fontWeight = FontWeight.Bold,
             )
             Text(
-              text = "Isolated multi-account workspaces & sandbox windows",
+              text = "Persistent multi-account clones & background sandboxes",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -247,7 +273,12 @@ private fun WorkspaceStatusBanner(
                     .background(MaterialTheme.colorScheme.tertiary)
               )
               Text(
-                text = if (multiProfileWebSupported) "ISOLATION READY" else "SANDBOX ACTIVE",
+                text =
+                  when {
+                    activeBackgroundCount > 0 -> "$activeBackgroundCount BG LIVE"
+                    multiProfileWebSupported -> "ISOLATION READY"
+                    else -> "SANDBOX ACTIVE"
+                  },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.tertiary,
               )
@@ -265,15 +296,124 @@ private fun WorkspaceStatusBanner(
             modifier = Modifier.weight(1f),
           )
           MetricPill(
+            label = "BG ACTIVE",
+            value = activeBackgroundCount.toString(),
+            modifier = Modifier.weight(1f),
+          )
+          MetricPill(
             label = "OS PROFILES",
             value = osProfileCount.toString(),
             modifier = Modifier.weight(1f),
           )
-          MetricPill(
-            label = "WEB ENGINE",
-            value = if (multiProfileWebSupported) "Multi" else "Std",
-            modifier = Modifier.weight(1f),
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ActiveBackgroundSessionsCard(
+  sessions: List<ActiveSandboxSession>,
+  onResumeSession: (ActiveSandboxSession) -> Unit,
+  onStopSession: (String) -> Unit,
+  onStopAll: () -> Unit,
+) {
+  Card(
+    shape = RoundedCornerShape(18.dp),
+    colors =
+      CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.25f)
+      ),
+    modifier =
+      Modifier.fillMaxWidth()
+        .border(
+          width = 1.dp,
+          color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f),
+          shape = RoundedCornerShape(18.dp),
+        )
+        .testTag("active_background_sessions_card"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier.size(9.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.tertiary)
           )
+          Text(
+            text = "Working in Background (${sessions.size})",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.tertiary,
+          )
+        }
+        TextButton(onClick = onStopAll, modifier = Modifier.testTag("stop_all_bg_button")) {
+          Icon(
+            imageVector = Icons.Default.StopCircle,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("Stop All")
+        }
+      }
+
+      sessions.forEach { session ->
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.surface,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = session.displayName,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              Text(
+                text =
+                  if (session.isWebSession) session.currentUrl.ifBlank { "Live Sandbox" }
+                  else session.packageName,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            FilledTonalButton(
+              onClick = { onResumeSession(session) },
+              modifier = Modifier.height(48.dp).testTag("resume_bg_${session.sessionKey}"),
+            ) {
+              Text("Resume")
+            }
+            IconButton(
+              onClick = { onStopSession(session.sessionKey) },
+              modifier = Modifier.testTag("stop_bg_${session.sessionKey}"),
+            ) {
+              Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Stop ${session.displayName}",
+              )
+            }
+          }
         }
       }
     }
@@ -399,6 +539,7 @@ private fun EmptyWorkspaceCard(
 private fun CloneInstanceCard(
   clone: CloneEntity,
   appIcon: Drawable?,
+  isBackgroundLive: Boolean,
   onRun: () -> Unit,
   onEdit: () -> Unit,
   onReset: () -> Unit,
@@ -513,16 +654,30 @@ private fun CloneInstanceCard(
                 )
               }
             }
-            Surface(
-              shape = RoundedCornerShape(8.dp),
-              color = MaterialTheme.colorScheme.surfaceVariant,
-            ) {
-              Text(
-                text = clone.tagEnum.label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-              )
+            if (isBackgroundLive) {
+              Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+              ) {
+                Text(
+                  text = "BG LIVE",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.tertiary,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+              }
+            } else {
+              Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+              ) {
+                Text(
+                  text = clone.tagEnum.label,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+              }
             }
           }
         }
@@ -596,7 +751,7 @@ private fun CloneInstanceCard(
             modifier = Modifier.size(18.dp),
           )
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Run")
+          Text(if (isBackgroundLive) "Resume" else "Run")
         }
       }
     }

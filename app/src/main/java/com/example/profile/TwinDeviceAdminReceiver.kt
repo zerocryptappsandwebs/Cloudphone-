@@ -12,7 +12,7 @@ class TwinDeviceAdminReceiver : DeviceAdminReceiver() {
     val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return
     val admin = getComponentName(context)
     runCatching {
-      dpm.setProfileName(admin, "TwinSpace Sandbox")
+      dpm.setProfileName(admin, "Zerocrypt Sandbox")
       dpm.setProfileEnabled(admin)
     }
   }

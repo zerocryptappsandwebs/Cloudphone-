@@ -30,10 +30,10 @@ import org.robolectric.annotation.Config
 class ExampleRobolectricTest {
 
   @Test
-  fun `app name matches TwinSpace`() {
+  fun `app name matches Zerocrypt Cloud Twin`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
-    assertEquals("TwinSpace", appName)
+    assertEquals("Zerocrypt Cloud Twin", appName)
   }
 
   @Test
@@ -114,6 +114,25 @@ class ExampleRobolectricTest {
     receiver.onReceive(context, statusIntent)
     collector.join()
     assertEquals(com.example.data.apk.ApkInstallEvent.Succeeded, emitted)
+  }
+
+  @Test
+  fun `active sandbox registry retains sessions in background until stopped`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    com.example.sandbox.ActiveSandboxRegistry.stopAllSessions(context)
+    com.example.sandbox.ActiveSandboxRegistry.registerNativeOrExternalSession(
+      context = context,
+      sessionKey = "clone_42",
+      cloneId = 42L,
+      displayName = "Signal • Work",
+      packageName = "org.thoughtcrime.securesms",
+    )
+    assertTrue(com.example.sandbox.ActiveSandboxRegistry.isSessionActive("clone_42"))
+    assertEquals(1, com.example.sandbox.ActiveSandboxRegistry.sessions.value.size)
+
+    com.example.sandbox.ActiveSandboxRegistry.stopSession(context, "clone_42")
+    assertFalse(com.example.sandbox.ActiveSandboxRegistry.isSessionActive("clone_42"))
+    assertEquals(0, com.example.sandbox.ActiveSandboxRegistry.sessions.value.size)
   }
 
   @Test
