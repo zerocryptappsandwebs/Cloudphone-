@@ -43,18 +43,22 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -64,9 +68,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -406,9 +414,40 @@ fun TwinSpaceApp(
       viewModel.clearSnackbar()
     }
 
+    val glowColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.14f else 0.10f)
+    val navBarItemColors =
+      NavigationBarItemDefaults.colors(
+        selectedIconColor = MaterialTheme.colorScheme.primary,
+        selectedTextColor = MaterialTheme.colorScheme.primary,
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    val navRailItemColors =
+      NavigationRailItemDefaults.colors(
+        selectedIconColor = MaterialTheme.colorScheme.primary,
+        selectedTextColor = MaterialTheme.colorScheme.primary,
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+
     Box(
       modifier =
         Modifier.fillMaxSize()
+          .background(MaterialTheme.colorScheme.background)
+          .drawBehind {
+            drawCircle(
+              brush =
+                Brush.radialGradient(
+                  colors = listOf(glowColor, Color.Transparent),
+                  center = Offset(size.width * 0.5f, size.height * 0.08f),
+                  radius = size.maxDimension * 0.65f,
+                ),
+              radius = size.maxDimension * 0.65f,
+              center = Offset(size.width * 0.5f, size.height * 0.08f),
+            )
+          }
           .dragAndDropTarget(shouldStartDragAndDrop = { true }, target = dropTarget)
     ) {
       BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -416,67 +455,94 @@ fun TwinSpaceApp(
 
         Scaffold(
           modifier = Modifier.fillMaxSize(),
+          containerColor = Color.Transparent,
           contentWindowInsets = WindowInsets.safeDrawing,
           snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        floatingActionButton = {
-          val isOnProfiles = backStackEntry?.destination?.hasRoute(ProfilesRoute::class) == true
-          if (!isOnProfiles) {
-            ExtendedFloatingActionButton(
-              onClick = { activeCloneSheet = CloneSheetTarget.CustomWebSandbox },
-              icon = { Icon(Icons.Default.Add, contentDescription = null) },
-              text = { Text("New Clone") },
-              containerColor = MaterialTheme.colorScheme.primary,
-              contentColor = MaterialTheme.colorScheme.onPrimary,
-              modifier = Modifier.testTag("fab_new_clone"),
-            )
-          }
-        },
-        bottomBar = {
-          if (!useNavRail) {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-              TopDestinations.forEach { dest ->
-                val selected =
-                  backStackEntry?.destination?.hasRoute(dest.route::class) == true
-                NavigationBarItem(
-                  selected = selected,
-                  onClick = { navigateToTopRoute(dest.route) },
-                  icon = {
-                    Icon(
-                      imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                      contentDescription = dest.label,
-                    )
-                  },
-                  label = { Text(dest.label) },
-                  modifier = Modifier.testTag(dest.testTag),
+          floatingActionButton = {
+            val isOnProfiles = backStackEntry?.destination?.hasRoute(ProfilesRoute::class) == true
+            if (!isOnProfiles) {
+              ExtendedFloatingActionButton(
+                onClick = { activeCloneSheet = CloneSheetTarget.CustomWebSandbox },
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text("New Clone", fontWeight = FontWeight.SemiBold) },
+                shape = RoundedCornerShape(16.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.testTag("fab_new_clone"),
+              )
+            }
+          },
+          bottomBar = {
+            if (!useNavRail) {
+              Column {
+                HorizontalDivider(
+                  thickness = 1.dp,
+                  color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
                 )
+                NavigationBar(
+                  containerColor = MaterialTheme.colorScheme.surface,
+                  tonalElevation = 0.dp,
+                ) {
+                  TopDestinations.forEach { dest ->
+                    val selected =
+                      backStackEntry?.destination?.hasRoute(dest.route::class) == true
+                    NavigationBarItem(
+                      selected = selected,
+                      onClick = { navigateToTopRoute(dest.route) },
+                      colors = navBarItemColors,
+                      icon = {
+                        Icon(
+                          imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                          contentDescription = dest.label,
+                        )
+                      },
+                      label = {
+                        Text(
+                          text = dest.label,
+                          fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                      },
+                      modifier = Modifier.testTag(dest.testTag),
+                    )
+                  }
+                }
               }
             }
-          }
-        },
-      ) { innerPadding ->
-        Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-          if (useNavRail) {
-            NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-              TopDestinations.forEach { dest ->
-                val selected =
-                  backStackEntry?.destination?.hasRoute(dest.route::class) == true
-                NavigationRailItem(
-                  selected = selected,
-                  onClick = { navigateToTopRoute(dest.route) },
-                  icon = {
-                    Icon(
-                      imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                      contentDescription = dest.label,
-                    )
-                  },
-                  label = { Text(dest.label) },
-                  modifier = Modifier.testTag(dest.testTag),
-                )
+          },
+        ) { innerPadding ->
+          Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            if (useNavRail) {
+              NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                TopDestinations.forEach { dest ->
+                  val selected =
+                    backStackEntry?.destination?.hasRoute(dest.route::class) == true
+                  NavigationRailItem(
+                    selected = selected,
+                    onClick = { navigateToTopRoute(dest.route) },
+                    colors = navRailItemColors,
+                    icon = {
+                      Icon(
+                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                        contentDescription = dest.label,
+                      )
+                    },
+                    label = {
+                      Text(
+                        text = dest.label,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                      )
+                    },
+                    modifier = Modifier.testTag(dest.testTag),
+                  )
+                }
               }
+              VerticalDivider(
+                thickness = 1.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+              )
             }
-          }
 
-          Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f).fillMaxSize()) {
             NavHost(navController = navController, startDestination = ClonesRoute) {
               composable<ClonesRoute> {
                 ClonesWorkspaceScreen(
@@ -552,18 +618,18 @@ fun TwinSpaceApp(
         Box(
           modifier =
             Modifier.fillMaxSize()
-              .background(MaterialTheme.colorScheme.background.copy(alpha = 0.85f))
+              .background(MaterialTheme.colorScheme.background.copy(alpha = 0.88f))
               .padding(24.dp),
           contentAlignment = Alignment.Center,
         ) {
           Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
             modifier =
               Modifier.border(
-                2.dp,
+                1.5.dp,
                 MaterialTheme.colorScheme.primary,
-                RoundedCornerShape(24.dp),
+                RoundedCornerShape(26.dp),
               ),
           ) {
             Column(
@@ -571,12 +637,20 @@ fun TwinSpaceApp(
               horizontalAlignment = Alignment.CenterHorizontally,
               verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-              Icon(
-                imageVector = Icons.Default.UploadFile,
-                contentDescription = "Drop file to run in Zerocrypt Cloud Twin",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(48.dp),
-              )
+              Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                modifier = Modifier.size(64.dp),
+              ) {
+                Box(contentAlignment = Alignment.Center) {
+                  Icon(
+                    imageVector = Icons.Default.UploadFile,
+                    contentDescription = "Drop file to run in Zerocrypt Cloud Twin",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(34.dp),
+                  )
+                }
+              }
               Text(
                 text = "Drop File to Unpack & Run",
                 style = MaterialTheme.typography.titleMedium,

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -77,7 +78,7 @@ class CloneSandboxActivity : ComponentActivity() {
     val displayName = intent.getStringExtra(EXTRA_DISPLAY_NAME) ?: "Clone Sandbox"
     val initialUrl = intent.getStringExtra(EXTRA_TARGET_URL) ?: "https://example.com"
     val profileId = intent.getStringExtra(EXTRA_PROFILE_ID) ?: "twin_default"
-    val accentHex = intent.getLongExtra(EXTRA_ACCENT_COLOR, 0xFF38BDF8)
+    val accentHex = intent.getLongExtra(EXTRA_ACCENT_COLOR, 0xFF22B8FF)
     val initialDesktopMode = intent.getBooleanExtra(EXTRA_DESKTOP_MODE, false)
     keepAliveInBackground = intent.getBooleanExtra(EXTRA_KEEP_BACKGROUND_ALIVE, true)
 
@@ -205,7 +206,7 @@ private fun SandboxContainerScreen(
   ) {
     Surface(
       color = MaterialTheme.colorScheme.surface,
-      tonalElevation = 4.dp,
+      tonalElevation = 0.dp,
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column {
@@ -245,12 +246,12 @@ private fun SandboxContainerScreen(
               if (keepAliveInBackground) {
                 Surface(
                   shape = RoundedCornerShape(6.dp),
-                  color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+                  color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                 ) {
                   Text(
                     text = "BG LIVE",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.tertiary,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                   )
                 }
@@ -261,7 +262,7 @@ private fun SandboxContainerScreen(
                 Icon(
                   imageVector = Icons.Default.Lock,
                   contentDescription = "Secure HTTPS",
-                  tint = MaterialTheme.colorScheme.tertiary,
+                  tint = MaterialTheme.colorScheme.primary,
                   modifier = Modifier.size(12.dp),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -288,6 +289,9 @@ private fun SandboxContainerScreen(
             Icon(
               imageVector = if (desktopMode) Icons.Default.Computer else Icons.Default.PhoneAndroid,
               contentDescription = "Toggle Desktop Mode",
+              tint =
+                if (desktopMode) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
           IconButton(
@@ -299,6 +303,7 @@ private fun SandboxContainerScreen(
             Icon(
               imageVector = Icons.Default.DeleteSweep,
               contentDescription = "Clear sandbox data",
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
           if (keepAliveInBackground) {
@@ -309,6 +314,7 @@ private fun SandboxContainerScreen(
               Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = "Keep running in background",
+                tint = MaterialTheme.colorScheme.primary,
               )
             }
           }
@@ -319,6 +325,7 @@ private fun SandboxContainerScreen(
             Icon(
               imageVector = Icons.Default.Close,
               contentDescription = "Stop and close clone window",
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
         }
@@ -327,6 +334,12 @@ private fun SandboxContainerScreen(
             progress = { loadProgress / 100f },
             modifier = Modifier.fillMaxWidth().height(2.dp),
             color = accentColor,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+          )
+        } else {
+          HorizontalDivider(
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
           )
         }
       }
@@ -380,45 +393,51 @@ private fun SandboxContainerScreen(
 
     Surface(
       color = MaterialTheme.colorScheme.surface,
-      tonalElevation = 4.dp,
+      tonalElevation = 0.dp,
       modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars),
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        IconButton(
-          onClick = { webViewInstance?.goBack() },
-          enabled = canGoBack,
-          modifier = Modifier.testTag("sandbox_back_button"),
+      Column {
+        HorizontalDivider(
+          thickness = 1.dp,
+          color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
         ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Back",
-          )
-        }
-        IconButton(
-          onClick = { webViewInstance?.goForward() },
-          enabled = canGoForward,
-          modifier = Modifier.testTag("sandbox_forward_button"),
-        ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = "Forward",
-          )
-        }
-        IconButton(
-          onClick = { webViewInstance?.loadUrl(initialUrl) },
-          modifier = Modifier.testTag("sandbox_home_button"),
-        ) {
-          Icon(imageVector = Icons.Default.Home, contentDescription = "Sandbox Home")
-        }
-        IconButton(
-          onClick = { webViewInstance?.reload() },
-          modifier = Modifier.testTag("sandbox_refresh_button"),
-        ) {
-          Icon(imageVector = Icons.Default.Refresh, contentDescription = "Reload")
+          IconButton(
+            onClick = { webViewInstance?.goBack() },
+            enabled = canGoBack,
+            modifier = Modifier.testTag("sandbox_back_button"),
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+              contentDescription = "Back",
+            )
+          }
+          IconButton(
+            onClick = { webViewInstance?.goForward() },
+            enabled = canGoForward,
+            modifier = Modifier.testTag("sandbox_forward_button"),
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+              contentDescription = "Forward",
+            )
+          }
+          IconButton(
+            onClick = { webViewInstance?.loadUrl(initialUrl) },
+            modifier = Modifier.testTag("sandbox_home_button"),
+          ) {
+            Icon(imageVector = Icons.Default.Home, contentDescription = "Sandbox Home")
+          }
+          IconButton(
+            onClick = { webViewInstance?.reload() },
+            modifier = Modifier.testTag("sandbox_refresh_button"),
+          ) {
+            Icon(imageVector = Icons.Default.Refresh, contentDescription = "Reload")
+          }
         }
       }
     }

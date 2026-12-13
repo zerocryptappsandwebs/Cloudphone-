@@ -257,52 +257,52 @@ private fun ApkImportBannerCard(
   onImportApkClick: () -> Unit,
 ) {
   Card(
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(20.dp),
     colors =
       CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
       ),
     modifier =
       Modifier.fillMaxWidth()
         .border(
           width = 1.dp,
-          color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f),
-          shape = RoundedCornerShape(18.dp),
+          color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+          shape = RoundedCornerShape(20.dp),
         )
         .clickable(enabled = !isImporting, onClick = onImportApkClick)
         .testTag("import_apk_banner"),
   ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Surface(
-          shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
-          modifier = Modifier.size(44.dp),
+          shape = RoundedCornerShape(14.dp),
+          color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+          modifier = Modifier.size(46.dp),
         ) {
           Box(contentAlignment = Alignment.Center) {
             Icon(
               imageVector = Icons.Default.UploadFile,
-              contentDescription = "Unload APK file",
-              tint = MaterialTheme.colorScheme.secondary,
+              contentDescription = "Unload APK or HTML file",
+              tint = MaterialTheme.colorScheme.primary,
             )
           }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text(
-            text = "Unload & Install APK File",
+            text = "Unload APK or Web File",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
           )
           Text(
             text =
               if (importedCount > 0) {
-                "$importedCount unpacked APK(s) staged • Tap to load another .apk"
+                "$importedCount staged APK(s) • Drag, drop, or tap to load"
               } else {
-                "Pick any .apk to unpack metadata, run web bundles, or install as a working app"
+                "Drop or pick .apk, .html, or .zip to run inside Zerocrypt"
               },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -313,7 +313,7 @@ private fun ApkImportBannerCard(
           enabled = !isImporting,
           modifier = Modifier.height(48.dp).testTag("import_apk_button"),
         ) {
-          Text(if (isImporting) "Unpacking…" else "Load APK")
+          Text(if (isImporting) "Loading…" else "Load File")
         }
       }
       if (isImporting) {
@@ -336,30 +336,28 @@ private fun ImportedApkRow(
   val sizeLabel = remember(apk.fileSizeBytes) { Formatter.formatFileSize(context, apk.fileSizeBytes) }
 
   Card(
-    shape = RoundedCornerShape(16.dp),
+    shape = RoundedCornerShape(18.dp),
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     modifier =
       Modifier.fillMaxWidth()
         .border(
           width = 1.dp,
           color =
-            if (isInstalled) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
-          shape = RoundedCornerShape(16.dp),
+            if (isInstalled) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+          shape = RoundedCornerShape(18.dp),
         )
         .clickable(onClick = onInspect)
         .testTag("imported_apk_card_${apk.id}"),
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(12.dp),
+      modifier = Modifier.fillMaxWidth().padding(14.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       AppIconImage(
         drawable = icon,
         fallbackLabel = apk.appName,
-        accentColor =
-          if (isInstalled) MaterialTheme.colorScheme.tertiary
-          else MaterialTheme.colorScheme.secondary,
+        accentColor = MaterialTheme.colorScheme.primary,
         size = 48.dp,
       )
       Spacer(modifier = Modifier.width(12.dp))
@@ -383,14 +381,14 @@ private fun ImportedApkRow(
             buildString {
               append("v${apk.versionName} • $sizeLabel")
               when {
-                isInstalled -> append(" • Installed")
+                isInstalled -> append(" • Ready")
                 apk.hasBundledWebApp -> append(" • Web Bundle")
                 else -> append(" • ${apk.dexCount} DEX")
               }
             },
           style = MaterialTheme.typography.bodySmall,
           color =
-            if (isInstalled) MaterialTheme.colorScheme.tertiary
+            if (isInstalled) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
         )

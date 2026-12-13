@@ -202,7 +202,7 @@ class TwinSpaceViewModel(application: Application) : AndroidViewModel(applicatio
           displayName = hostLabel,
           rawUrl = normalized,
           workspaceTag = WorkspaceTag.WORK,
-          badgeColorHex = 0xFF38BDF8L,
+          badgeColorHex = 0xFF22B8FFL,
           desktopUserAgent = false,
           isPinLocked = false,
         )

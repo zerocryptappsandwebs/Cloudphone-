@@ -100,7 +100,7 @@ fun ProfilesVaultScreen(
               fontWeight = FontWeight.Bold,
             )
             Text(
-              text = "Android OS work profiles, isolated web engines & vault lock",
+              text = "Background runtime, OS profiles & security",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -109,7 +109,11 @@ fun ProfilesVaultScreen(
             onClick = onRefreshProfiles,
             modifier = Modifier.testTag("refresh_profiles_button"),
           ) {
-            Icon(imageVector = Icons.Default.Refresh, contentDescription = "Refresh OS profiles")
+            Icon(
+              imageVector = Icons.Default.Refresh,
+              contentDescription = "Refresh OS profiles",
+              tint = MaterialTheme.colorScheme.primary,
+            )
           }
         }
       }

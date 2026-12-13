@@ -41,7 +41,7 @@ object WebAppCatalog {
         url = "https://web.telegram.org/a/",
         category = "Messaging",
         defaultDesktopMode = false,
-        accentColorHex = 0xFF38BDF8,
+        accentColorHex = 0xFF22B8FF,
         fallbackPackageName = "org.telegram.messenger",
       ),
       WebAppPreset(

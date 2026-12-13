@@ -43,12 +43,14 @@ import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +72,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -106,7 +109,7 @@ fun ClonesWorkspaceScreen(
     LazyColumn(
       modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       item {
         WorkspaceStatusBanner(
@@ -137,6 +140,11 @@ fun ClonesWorkspaceScreen(
                 selected = uiState.selectedTagFilter == null,
                 onClick = { onSelectTagFilter(null) },
                 label = { Text("All (${uiState.clones.size})") },
+                colors =
+                  FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                  ),
                 modifier = Modifier.testTag("filter_chip_all"),
               )
             }
@@ -146,6 +154,11 @@ fun ClonesWorkspaceScreen(
                 selected = uiState.selectedTagFilter == tag,
                 onClick = { onSelectTagFilter(tag) },
                 label = { Text("${tag.label} ($count)") },
+                colors =
+                  FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                  ),
                 modifier = Modifier.testTag("filter_chip_${tag.name.lowercase()}"),
               )
             }
@@ -190,7 +203,7 @@ fun ClonesWorkspaceScreen(
         }
       }
 
-      item { Spacer(modifier = Modifier.height(72.dp)) }
+      item { Spacer(modifier = Modifier.height(76.dp)) }
     }
   }
 }
@@ -204,109 +217,153 @@ private fun WorkspaceStatusBanner(
   onOpenProfilesTab: () -> Unit,
 ) {
   Card(
-    shape = RoundedCornerShape(22.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    shape = RoundedCornerShape(24.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     modifier =
       Modifier.fillMaxWidth()
         .border(
           width = 1.dp,
-          color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-          shape = RoundedCornerShape(22.dp),
+          color = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+          shape = RoundedCornerShape(24.dp),
         ),
   ) {
-    Box(modifier = Modifier.fillMaxWidth()) {
-      Image(
-        painter = painterResource(id = R.drawable.img_sandbox_hero_1797180505538),
-        contentDescription = "Zerocrypt Cloud Twin sandbox architecture banner",
-        contentScale = ContentScale.Crop,
-        alpha = 0.28f,
-        modifier = Modifier.matchParentSize(),
-      )
-      Box(
-        modifier =
-          Modifier.matchParentSize()
-            .background(
-              Brush.horizontalGradient(
-                colors =
-                  listOf(
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.70f),
-                  )
-              )
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .background(
+            Brush.linearGradient(
+              colors =
+                listOf(
+                  MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f),
+                  MaterialTheme.colorScheme.surface,
+                )
             )
-      )
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+          )
+          .padding(18.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "Zerocrypt Cloud Twin",
-              style = MaterialTheme.typography.headlineSmall,
-              fontWeight = FontWeight.Bold,
-            )
-            Text(
-              text = "Persistent multi-account clones & background sandboxes",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
-            modifier = Modifier.clickable(onClick = onOpenProfilesTab),
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              Box(
-                modifier =
-                  Modifier.size(8.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.tertiary)
-              )
-              Text(
-                text =
-                  when {
-                    activeBackgroundCount > 0 -> "$activeBackgroundCount BG LIVE"
-                    multiProfileWebSupported -> "ISOLATION READY"
-                    else -> "SANDBOX ACTIVE"
-                  },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.tertiary,
-              )
-            }
-          }
+        Image(
+          painter = painterResource(id = R.drawable.ic_launcher_zerocrypt),
+          contentDescription = "Zerocrypt Cloud Twin brand emblem",
+          contentScale = ContentScale.Crop,
+          modifier =
+            Modifier.size(54.dp)
+              .clip(RoundedCornerShape(16.dp))
+              .border(
+                1.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                RoundedCornerShape(16.dp),
+              ),
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = "Zerocrypt Cloud Twin",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = "Clean multi-instance & background runtime",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+          modifier =
+            Modifier.clip(RoundedCornerShape(10.dp))
+              .border(
+                1.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                RoundedCornerShape(10.dp),
+              )
+              .clickable(onClick = onOpenProfilesTab),
         ) {
-          MetricPill(
-            label = "CLONES",
-            value = totalClones.toString(),
-            modifier = Modifier.weight(1f),
-          )
-          MetricPill(
-            label = "BG ACTIVE",
-            value = activeBackgroundCount.toString(),
-            modifier = Modifier.weight(1f),
-          )
-          MetricPill(
-            label = "OS PROFILES",
-            value = osProfileCount.toString(),
-            modifier = Modifier.weight(1f),
-          )
+          Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier.size(7.dp)
+                  .clip(CircleShape)
+                  .background(MaterialTheme.colorScheme.primary)
+            )
+            Text(
+              text =
+                when {
+                  activeBackgroundCount > 0 -> "$activeBackgroundCount LIVE"
+                  multiProfileWebSupported -> "ISOLATED"
+                  else -> "READY"
+                },
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
         }
       }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        MetricPill(
+          label = "CLONES",
+          value = totalClones.toString(),
+          modifier = Modifier.weight(1f),
+        )
+        MetricPill(
+          label = "BG ACTIVE",
+          value = activeBackgroundCount.toString(),
+          modifier = Modifier.weight(1f),
+        )
+        MetricPill(
+          label = "PROFILES",
+          value = osProfileCount.toString(),
+          modifier = Modifier.weight(1f),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun MetricPill(label: String, value: String, modifier: Modifier = Modifier) {
+  Surface(
+    shape = RoundedCornerShape(14.dp),
+    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+    modifier =
+      modifier.border(
+        1.dp,
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+        RoundedCornerShape(14.dp),
+      ),
+  ) {
+    Column(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Text(
+        text = value,
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+      )
     }
   }
 }
@@ -319,17 +376,17 @@ private fun ActiveBackgroundSessionsCard(
   onStopAll: () -> Unit,
 ) {
   Card(
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(20.dp),
     colors =
       CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.25f)
+        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f)
       ),
     modifier =
       Modifier.fillMaxWidth()
         .border(
           width = 1.dp,
-          color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f),
-          shape = RoundedCornerShape(18.dp),
+          color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+          shape = RoundedCornerShape(20.dp),
         )
         .testTag("active_background_sessions_card"),
   ) {
@@ -348,15 +405,15 @@ private fun ActiveBackgroundSessionsCard(
         ) {
           Box(
             modifier =
-              Modifier.size(9.dp)
+              Modifier.size(8.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.tertiary)
+                .background(MaterialTheme.colorScheme.primary)
           )
           Text(
-            text = "Working in Background (${sessions.size})",
+            text = "Running in Background (${sessions.size})",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.tertiary,
+            color = MaterialTheme.colorScheme.primary,
           )
         }
         TextButton(onClick = onStopAll, modifier = Modifier.testTag("stop_all_bg_button")) {
@@ -372,15 +429,21 @@ private fun ActiveBackgroundSessionsCard(
 
       sessions.forEach { session ->
         Surface(
-          shape = RoundedCornerShape(12.dp),
+          shape = RoundedCornerShape(14.dp),
           color = MaterialTheme.colorScheme.surface,
-          modifier = Modifier.fillMaxWidth(),
+          modifier =
+            Modifier.fillMaxWidth()
+              .border(
+                1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                RoundedCornerShape(14.dp),
+              ),
         ) {
           Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
               Text(
                 text = session.displayName,
                 style = MaterialTheme.typography.titleSmall,
@@ -398,8 +461,14 @@ private fun ActiveBackgroundSessionsCard(
                 overflow = TextOverflow.Ellipsis,
               )
             }
+            Spacer(modifier = Modifier.width(8.dp))
             FilledTonalButton(
               onClick = { onResumeSession(session) },
+              colors =
+                ButtonDefaults.filledTonalButtonColors(
+                  containerColor = MaterialTheme.colorScheme.primaryContainer,
+                  contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
               modifier = Modifier.height(48.dp).testTag("resume_bg_${session.sessionKey}"),
             ) {
               Text("Resume")
@@ -421,31 +490,6 @@ private fun ActiveBackgroundSessionsCard(
 }
 
 @Composable
-private fun MetricPill(label: String, value: String, modifier: Modifier = Modifier) {
-  Surface(
-    shape = RoundedCornerShape(12.dp),
-    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-    modifier = modifier,
-  ) {
-    Column(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-      verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-      Text(
-        text = label,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-      Text(
-        text = value,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-      )
-    }
-  }
-}
-
-@Composable
 private fun EmptyWorkspaceCard(
   hasAnyClones: Boolean,
   onBrowseAppsClick: () -> Unit,
@@ -453,42 +497,50 @@ private fun EmptyWorkspaceCard(
   onCreateCustomWebClone: () -> Unit,
 ) {
   Card(
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(24.dp),
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     modifier =
       Modifier.fillMaxWidth()
         .border(
           width = 1.dp,
-          color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-          shape = RoundedCornerShape(22.dp),
+          color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+          shape = RoundedCornerShape(24.dp),
         ),
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(20.dp),
+      modifier = Modifier.fillMaxWidth().padding(24.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       Image(
-        painter = painterResource(id = R.drawable.img_sandbox_hero_1797180505538),
-        contentDescription = "Create your first cloned app workspace",
+        painter = painterResource(id = R.drawable.img_zerocrypt_logo),
+        contentDescription = "Zerocrypt Cloud Twin Logo",
         contentScale = ContentScale.Crop,
         modifier =
-          Modifier.fillMaxWidth().height(148.dp).clip(RoundedCornerShape(16.dp)),
+          Modifier.size(136.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .border(
+              1.dp,
+              MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+              RoundedCornerShape(24.dp),
+            ),
       )
       Text(
-        text = if (hasAnyClones) "No clones in this workspace" else "Clone or Unload an App",
+        text = if (hasAnyClones) "No clones match this filter" else "Clone or Unload an App",
         style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
       )
       Text(
         text =
           if (hasAnyClones) {
-            "Switch filter tags or add a new app clone to this workspace."
+            "Switch workspace tags above or create a new clone."
           } else {
-            "Clone an installed app, load an .apk file to unpack & install it, or spin up an isolated web sandbox."
+            "Clone any device app, drag & load an .apk or .html file, or launch a persistent background web sandbox."
           },
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
       )
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -516,7 +568,7 @@ private fun EmptyWorkspaceCard(
             modifier = Modifier.size(18.dp),
           )
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Load APK")
+          Text("Load File")
         }
       }
       OutlinedButton(
@@ -562,23 +614,25 @@ private fun CloneInstanceCard(
         )
         .toString()
     } else {
-      "Never run"
+      "Ready"
     }
 
   Card(
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(20.dp),
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     modifier =
       Modifier.fillMaxWidth()
         .border(
           width = 1.dp,
-          color = accentColor.copy(alpha = 0.28f),
-          shape = RoundedCornerShape(18.dp),
+          color =
+            if (isBackgroundLive) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.38f),
+          shape = RoundedCornerShape(20.dp),
         )
         .testTag("clone_card_${clone.id}"),
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      modifier = Modifier.fillMaxWidth().padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Row(
@@ -589,11 +643,11 @@ private fun CloneInstanceCard(
           drawable = appIcon,
           fallbackLabel = clone.displayName,
           accentColor = accentColor,
-          size = 52.dp,
+          size = 50.dp,
           showCloneBadge = true,
         )
         Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -610,7 +664,7 @@ private fun CloneInstanceCard(
               Icon(
                 imageVector = Icons.Default.Lock,
                 contentDescription = "PIN protected",
-                tint = MaterialTheme.colorScheme.secondary,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(15.dp),
               )
             }
@@ -634,7 +688,7 @@ private fun CloneInstanceCard(
           ) {
             Surface(
               shape = RoundedCornerShape(8.dp),
-              color = accentColor.copy(alpha = 0.14f),
+              color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
               Row(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -644,25 +698,25 @@ private fun CloneInstanceCard(
                 Icon(
                   imageVector = modeIcon,
                   contentDescription = null,
-                  tint = accentColor,
+                  tint = MaterialTheme.colorScheme.primary,
                   modifier = Modifier.size(12.dp),
                 )
                 Text(
                   text = clone.modeEnum.label,
                   style = MaterialTheme.typography.labelSmall,
-                  color = accentColor,
+                  color = MaterialTheme.colorScheme.onSurface,
                 )
               }
             }
             if (isBackgroundLive) {
               Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
               ) {
                 Text(
                   text = "BG LIVE",
                   style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.tertiary,
+                  color = MaterialTheme.colorScheme.primary,
                   modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 )
               }
@@ -743,6 +797,11 @@ private fun CloneInstanceCard(
         )
         FilledTonalButton(
           onClick = onRun,
+          colors =
+            ButtonDefaults.filledTonalButtonColors(
+              containerColor = MaterialTheme.colorScheme.primaryContainer,
+              contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ),
           modifier = Modifier.height(48.dp).testTag("run_clone_${clone.id}"),
         ) {
           Icon(

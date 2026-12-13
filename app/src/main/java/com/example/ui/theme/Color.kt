@@ -2,47 +2,49 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val ObsidianBg = Color(0xFF0B0F17)
-val ObsidianSurface = Color(0xFF121824)
-val ObsidianSurfaceVariant = Color(0xFF192233)
-val ObsidianSurfaceHigh = Color(0xFF222E44)
-val ObsidianOutline = Color(0xFF2E3D59)
+// Deep Abyssal Navy & Electric Blue Dark Palette (matched to Zerocrypt Cloud Twin logo)
+val ObsidianBg = Color(0xFF060D1A)
+val ObsidianSurface = Color(0xFF0B1528)
+val ObsidianSurfaceVariant = Color(0xFF10203A)
+val ObsidianSurfaceHigh = Color(0xFF172B4D)
+val ObsidianOutline = Color(0xFF213A66)
 
-val CyanElectric = Color(0xFF38BDF8)
-val CyanOnPrimary = Color(0xFF06253A)
-val CyanContainer = Color(0xFF0E3A5C)
-val CyanOnContainer = Color(0xFFBAE6FD)
+val CyanElectric = Color(0xFF22B8FF)
+val CyanOnPrimary = Color(0xFF032033)
+val CyanContainer = Color(0xFF0C3B66)
+val CyanOnContainer = Color(0xFFCBEFFF)
 
-val IndigoPulse = Color(0xFF818CF8)
-val IndigoOnSecondary = Color(0xFF141852)
-val IndigoContainer = Color(0xFF262C6B)
-val IndigoOnContainer = Color(0xFFE0E7FF)
+val CobaltBlue = Color(0xFF3B82F6)
+val CobaltOnSecondary = Color(0xFF061E47)
+val CobaltContainer = Color(0xFF17366E)
+val CobaltOnContainer = Color(0xFFDBEAFE)
 
-val EmeraldSandbox = Color(0xFF34D399)
-val EmeraldOnTertiary = Color(0xFF052E1E)
-val EmeraldContainer = Color(0xFF0B4631)
-val EmeraldOnContainer = Color(0xFFA7F3D0)
+val AzureActive = Color(0xFF00D2FF)
+val AzureOnTertiary = Color(0xFF032736)
+val AzureContainer = Color(0xFF093E59)
+val AzureOnContainer = Color(0xFFC2F2FF)
 
-val SlateTextPrimary = Color(0xFFF1F5F9)
-val SlateTextSecondary = Color(0xFF94A3B8)
+val SlateTextPrimary = Color(0xFFF0F6FF)
+val SlateTextSecondary = Color(0xFF8EA8CE)
 
-// Daylight palette
-val DaylightBg = Color(0xFFF4F7FB)
+// Clean Ice-Blue Light Palette
+val DaylightBg = Color(0xFFF1F6FE)
 val DaylightSurface = Color(0xFFFFFFFF)
-val DaylightSurfaceVariant = Color(0xFFE9EFF8)
-val DaylightOutline = Color(0xFFCBD5E1)
+val DaylightSurfaceVariant = Color(0xFFE4EEF9)
+val DaylightSurfaceHigh = Color(0xFFD6E5F7)
+val DaylightOutline = Color(0xFFBFD4F0)
 val DaylightPrimary = Color(0xFF0284C7)
-val DaylightSecondary = Color(0xFF4F46E5)
-val DaylightTertiary = Color(0xFF059669)
-val DaylightTextPrimary = Color(0xFF0F172A)
-val DaylightTextSecondary = Color(0xFF475569)
+val DaylightSecondary = Color(0xFF2563EB)
+val DaylightTertiary = Color(0xFF0EA5E9)
+val DaylightTextPrimary = Color(0xFF0A192F)
+val DaylightTextSecondary = Color(0xFF475E82)
 
 val CloneAccentPalette: List<Long> =
   listOf(
-    0xFF38BDF8, // Electric Cyan
-    0xFF818CF8, // Indigo Pulse
-    0xFF34D399, // Emerald Sandbox
-    0xFFF472B6, // Rose Neon
-    0xFFFB923C, // Amber Blaze
-    0xFFA78BFA, // Violet Glow
+    0xFF22B8FF, // Zerocrypt Cyan
+    0xFF3B82F6, // Cobalt Blue
+    0xFF0284C7, // Deep Azure
+    0xFF06B6D4, // Glacier Teal-Blue
+    0xFF60A5FA, // Sky Ice
+    0xFF6366F1, // Indigo Blue
   )
