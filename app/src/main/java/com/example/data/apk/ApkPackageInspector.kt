@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import com.example.data.local.ImportedApkEntity
 import java.io.BufferedInputStream
 import java.io.File
@@ -22,6 +23,12 @@ import java.util.zip.ZipInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+sealed interface ImportedFileResult {
+  data class UnpackedApk(val apk: ImportedApkEntity) : ImportedFileResult
+
+  data class LocalHtmlApp(val title: String, val entryFilePath: String) : ImportedFileResult
+}
+
 class ApkPackageInspector(private val context: Context) {
   private val packageManager: PackageManager = context.packageManager
 
@@ -31,9 +38,10 @@ class ApkPackageInspector(private val context: Context) {
   private val webBundlesDir: File
     get() = File(context.filesDir, "web_bundles").apply { mkdirs() }
 
-  suspend fun importAndUnpackApk(sourceUri: Uri): Result<ImportedApkEntity> =
+  suspend fun importDroppedOrPickedFile(sourceUri: Uri): Result<ImportedFileResult> =
     withContext(Dispatchers.IO) {
-      val stagedFile = File(importedApkDir, "apk_${UUID.randomUUID()}.apk")
+      val mimeType = runCatching { context.contentResolver.getType(sourceUri) }.getOrNull().orEmpty()
+      val stagedFile = File(importedApkDir, "drop_${UUID.randomUUID()}.bin")
       try {
         val digest = MessageDigest.getInstance("SHA-256")
         var totalBytes = 0L
@@ -41,7 +49,7 @@ class ApkPackageInspector(private val context: Context) {
         val inputStream =
           context.contentResolver.openInputStream(sourceUri)
             ?: return@withContext Result.failure(
-              IllegalArgumentException("Unable to read selected APK file")
+              IllegalArgumentException("Unable to read selected file")
             )
 
         inputStream.use { input ->
@@ -57,22 +65,71 @@ class ApkPackageInspector(private val context: Context) {
           }
         }
 
-        val sha256Hex = digest.digest().joinToString("") { "%02x".format(it) }
-        val parsed =
-          parseApkFile(
-            apkFile = stagedFile,
-            totalBytes = totalBytes,
-            sha256Hex = sha256Hex,
-          )
-        if (parsed.isFailure) {
+        if (totalBytes == 0L) {
           stagedFile.delete()
+          return@withContext Result.failure(IllegalArgumentException("Selected file is empty"))
         }
-        parsed
+
+        if (hasZipSignature(stagedFile)) {
+          val apkFile = File(importedApkDir, "apk_${UUID.randomUUID()}.apk")
+          if (!stagedFile.renameTo(apkFile)) {
+            stagedFile.copyTo(apkFile, overwrite = true)
+            stagedFile.delete()
+          }
+          val sha256Hex = digest.digest().joinToString("") { "%02x".format(it) }
+          val parsed = parseApkFile(apkFile = apkFile, totalBytes = totalBytes, sha256Hex = sha256Hex)
+          if (parsed.isFailure) {
+            val zipHtmlPath = extractAnyWebBundleFromZip(apkFile)
+            apkFile.delete()
+            if (zipHtmlPath.isNotBlank()) {
+              val title = extractHtmlTitle(File(zipHtmlPath)) ?: "Web App Bundle"
+              return@withContext Result.success(
+                ImportedFileResult.LocalHtmlApp(title = title, entryFilePath = zipHtmlPath)
+              )
+            }
+            return@withContext Result.failure(
+              parsed.exceptionOrNull()
+                ?: IllegalArgumentException("File is not a valid Android APK")
+            )
+          }
+          return@withContext Result.success(ImportedFileResult.UnpackedApk(parsed.getOrThrow()))
+        }
+
+        if (looksLikeHtml(stagedFile, mimeType)) {
+          val bundleDir = File(webBundlesDir, "html_${UUID.randomUUID().toString().take(12)}")
+            .apply { mkdirs() }
+          val indexFile = File(bundleDir, "index.html")
+          if (!stagedFile.renameTo(indexFile)) {
+            stagedFile.copyTo(indexFile, overwrite = true)
+            stagedFile.delete()
+          }
+          val title = extractHtmlTitle(indexFile) ?: "Local Web App"
+          return@withContext Result.success(
+            ImportedFileResult.LocalHtmlApp(title = title, entryFilePath = indexFile.absolutePath)
+          )
+        }
+
+        stagedFile.delete()
+        Result.failure(
+          IllegalArgumentException(
+            "Unsupported file. Drop or pick an Android .apk package or .html web app."
+          )
+        )
       } catch (e: Exception) {
         stagedFile.delete()
         Result.failure(e)
       }
     }
+
+  suspend fun importAndUnpackApk(sourceUri: Uri): Result<ImportedApkEntity> {
+    return when (val res = importDroppedOrPickedFile(sourceUri).getOrElse { return Result.failure(it) }) {
+      is ImportedFileResult.UnpackedApk -> Result.success(res.apk)
+      is ImportedFileResult.LocalHtmlApp -> {
+        runCatching { File(res.entryFilePath).parentFile?.deleteRecursively() }
+        Result.failure(IllegalArgumentException("Selected file is HTML, not an APK package"))
+      }
+    }
+  }
 
   suspend fun unpackInstalledApkInPlace(sourceApkPath: String): Result<ImportedApkEntity> =
     withContext(Dispatchers.IO) {
@@ -135,13 +192,7 @@ class ApkPackageInspector(private val context: Context) {
         @Suppress("DEPRECATION") archiveInfo.versionCode.toLong()
       }
 
-    val minSdk =
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-        appInfo?.minSdkVersion ?: 24
-      } else {
-        24
-      }
-
+    val minSdk = appInfo?.minSdkVersion ?: 24
     val targetSdk = appInfo?.targetSdkVersion ?: Build.VERSION.SDK_INT
     val permissions =
       archiveInfo.requestedPermissions
@@ -198,8 +249,7 @@ class ApkPackageInspector(private val context: Context) {
               session.fsync(output)
             }
           }
-          val statusIntent =
-            Intent(ACTION_APK_INSTALL_STATUS).apply { setPackage(context.packageName) }
+          val statusIntent = Intent(context, ApkInstallReceiver::class.java)
           val flags =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
               PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -252,7 +302,7 @@ class ApkPackageInspector(private val context: Context) {
   fun buildUnknownSourcesIntent(): Intent {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-        data = Uri.parse("package:${context.packageName}")
+        data = "package:${context.packageName}".toUri()
       }
     } else {
       Intent(Settings.ACTION_SECURITY_SETTINGS)
@@ -303,6 +353,33 @@ class ApkPackageInspector(private val context: Context) {
         header[2] == 0x03.toByte() &&
         header[3] == 0x04.toByte()
     }
+  }
+
+  private fun looksLikeHtml(file: File, mimeType: String): Boolean {
+    if (mimeType.contains("html", ignoreCase = true)) return true
+    val preview =
+      FileInputStream(file).use { fis ->
+        val bytes = ByteArray(512)
+        val count = fis.read(bytes)
+        if (count <= 0) "" else String(bytes, 0, count, Charsets.UTF_8).lowercase()
+      }
+    return preview.contains("<!doctype html") || preview.contains("<html")
+  }
+
+  private fun extractHtmlTitle(file: File): String? {
+    val snippet =
+      runCatching {
+          FileInputStream(file).use { fis ->
+            val bytes = ByteArray(4096)
+            val count = fis.read(bytes)
+            if (count <= 0) "" else String(bytes, 0, count, Charsets.UTF_8)
+          }
+        }
+        .getOrNull()
+        .orEmpty()
+    val match = Regex("<title>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+      .find(snippet)
+    return match?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.take(32)
   }
 
   private data class ArchiveStructure(
@@ -399,7 +476,33 @@ class ApkPackageInspector(private val context: Context) {
     return if (entryHtml.exists()) entryHtml.absolutePath else ""
   }
 
-  companion object {
-    const val ACTION_APK_INSTALL_STATUS = "com.example.ACTION_APK_INSTALL_STATUS"
+  private fun extractAnyWebBundleFromZip(zipFile: File): String {
+    var hasRootIndex = false
+    var hasWwwIndex = false
+    var hasPublicIndex = false
+    runCatching {
+      ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
+        var entry = zis.nextEntry
+        while (entry != null) {
+          if (!entry.isDirectory) {
+            when (entry.name) {
+              "index.html" -> hasRootIndex = true
+              "www/index.html" -> hasWwwIndex = true
+              "public/index.html" -> hasPublicIndex = true
+            }
+          }
+          zis.closeEntry()
+          entry = zis.nextEntry
+        }
+      }
+    }
+    val prefix =
+      when {
+        hasRootIndex -> ""
+        hasWwwIndex -> "www/"
+        hasPublicIndex -> "public/"
+        else -> return ""
+      }
+    return extractStaticWebBundle(zipFile, prefix)
   }
 }

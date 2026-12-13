@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.apk.ApkPackageInspector
@@ -21,9 +22,11 @@ import com.example.data.local.WorkspaceTag
 import com.example.data.repository.ApkActionResult
 import com.example.data.repository.CloneLaunchResult
 import com.example.data.repository.CloneRepository
+import com.example.data.repository.DroppedImportOutcome
 import com.example.profile.DeviceProfileInfo
 import com.example.profile.ProfileAppEntry
 import com.example.profile.WorkProfileManager
+import com.example.sandbox.WebSandboxManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +54,7 @@ data class TwinSpaceUiState(
   val pendingPinUnlockClone: CloneEntity? = null,
   val needsWorkProfileGuideFor: CloneEntity? = null,
   val pendingEditUrlFor: CloneEntity? = null,
+  val pendingInspectApk: ImportedApkEntity? = null,
   val pendingInstallIntent: Intent? = null,
   val pendingUnknownSourcesIntent: Intent? = null,
   val snackbarMessage: String? = null,
@@ -138,20 +142,71 @@ class TwinSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun isPackageInstalled(packageName: String): Boolean = repository.isPackageInstalled(packageName)
 
-  fun importApkFromUri(uri: Uri) {
+  fun importApkFromUri(uri: Uri, onComplete: () -> Unit = {}) {
     viewModelScope.launch {
-      internalState.update { it.copy(isImportingApk = true) }
-      val result = repository.importApkFromUri(uri)
-      internalState.update { it.copy(isImportingApk = false) }
-      result
-        .onSuccess { imported ->
-          val suffix =
-            if (imported.hasBundledWebApp) " — Web bundle ready to run in-app!" else ""
-          postMessage("Unpacked ${imported.appName} v${imported.versionName}$suffix")
-        }
-        .onFailure { err ->
-          postMessage(err.message ?: "Failed to unpack APK file")
-        }
+      try {
+        internalState.update { it.copy(isImportingApk = true) }
+        val result = repository.importDroppedOrPickedFile(uri)
+        internalState.update { it.copy(isImportingApk = false) }
+        result
+          .onSuccess { outcome ->
+            when (outcome) {
+              is DroppedImportOutcome.ApkImported -> {
+                val imported = outcome.apk
+                internalState.update { it.copy(pendingInspectApk = imported) }
+                val suffix =
+                  if (imported.hasBundledWebApp) " — Web bundle ready to run in-app!" else ""
+                postMessage("Unpacked ${imported.appName} v${imported.versionName}$suffix")
+              }
+              is DroppedImportOutcome.HtmlSandboxLaunched -> {
+                refreshEnvironment()
+                if (outcome.launched) {
+                  postMessage("Running ${outcome.clone.displayName} inside TwinSpace Sandbox")
+                } else {
+                  postMessage("Saved ${outcome.clone.displayName} in Clones workspace")
+                }
+              }
+            }
+          }
+          .onFailure { err ->
+            postMessage(err.message ?: "Failed to unpack dropped file")
+          }
+      } finally {
+        onComplete()
+      }
+    }
+  }
+
+  fun handleDroppedText(rawText: String) {
+    val trimmed = rawText.trim()
+    if (trimmed.isEmpty()) return
+    val normalized = WebSandboxManager.normalizeUrl(trimmed)
+    if (!WebSandboxManager.isValidWebUrl(normalized)) {
+      postMessage("Drop an .apk package, .html web file, or web URL")
+      return
+    }
+    val hostLabel =
+      runCatching { normalized.toUri().host?.removePrefix("www.") }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() }
+        ?: "Web App"
+    viewModelScope.launch {
+      val cloneId =
+        repository.createCustomWebClone(
+          displayName = hostLabel,
+          rawUrl = normalized,
+          workspaceTag = WorkspaceTag.WORK,
+          badgeColorHex = 0xFF38BDF8L,
+          desktopUserAgent = false,
+          isPinLocked = false,
+        )
+      refreshEnvironment()
+      val saved = uiState.value.clones.firstOrNull { it.id == cloneId }
+      if (saved != null) {
+        executeLaunchClone(saved)
+      } else {
+        postMessage("Created web clone \"$hostLabel\"")
+      }
     }
   }
 
@@ -230,6 +285,10 @@ class TwinSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun clearPendingEditUrl() {
     internalState.update { it.copy(pendingEditUrlFor = null) }
+  }
+
+  fun clearPendingInspectApk() {
+    internalState.update { it.copy(pendingInspectApk = null) }
   }
 
   fun setTagFilter(tag: WorkspaceTag?) {

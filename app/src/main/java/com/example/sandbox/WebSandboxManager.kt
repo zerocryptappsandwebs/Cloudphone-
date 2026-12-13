@@ -2,8 +2,8 @@ package com.example.sandbox
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.webkit.WebView
+import androidx.core.net.toUri
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -19,21 +19,38 @@ object WebSandboxManager {
   }
 
   fun getActiveSandboxProfiles(): List<String> {
-    if (!isMultiProfileSupported()) return emptyList()
-    return runCatching { ProfileStore.getInstance().allProfileNames }.getOrDefault(emptyList())
+    return runCatching {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+          ProfileStore.getInstance().allProfileNames
+        } else {
+          emptyList()
+        }
+      }
+      .getOrDefault(emptyList())
   }
 
   fun deleteSandboxProfile(profileId: String): Boolean {
-    if (!isMultiProfileSupported() || profileId.isBlank()) return false
-    return runCatching { ProfileStore.getInstance().deleteProfile(profileId) }.getOrDefault(false)
+    if (profileId.isBlank()) return false
+    return runCatching {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+          ProfileStore.getInstance().deleteProfile(profileId)
+        } else {
+          false
+        }
+      }
+      .getOrDefault(false)
   }
 
   fun attachProfile(webView: WebView, profileId: String): Boolean {
-    if (!isMultiProfileSupported() || profileId.isBlank()) return false
+    if (profileId.isBlank()) return false
     return runCatching {
-        ProfileStore.getInstance().getOrCreateProfile(profileId)
-        WebViewCompat.setProfile(webView, profileId)
-        true
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+          ProfileStore.getInstance().getOrCreateProfile(profileId)
+          WebViewCompat.setProfile(webView, profileId)
+          true
+        } else {
+          false
+        }
       }
       .getOrDefault(false)
   }
@@ -60,7 +77,7 @@ object WebSandboxManager {
 
   fun isValidWebUrl(url: String): Boolean {
     if (url.isBlank()) return false
-    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+    val uri = runCatching { url.toUri() }.getOrNull() ?: return false
     val scheme = uri.scheme?.lowercase()
     return (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
   }
@@ -70,7 +87,7 @@ object WebSandboxManager {
     if (!isValidWebUrl(normalized)) return false
     val intent =
       Intent(context, CloneSandboxActivity::class.java).apply {
-        data = Uri.parse("twinspace://clone/${clone.id}")
+        data = "twinspace://clone/${clone.id}".toUri()
         addFlags(
           Intent.FLAG_ACTIVITY_NEW_DOCUMENT or
             Intent.FLAG_ACTIVITY_MULTIPLE_TASK or

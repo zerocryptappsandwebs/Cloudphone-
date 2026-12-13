@@ -153,6 +153,7 @@ private fun SandboxContainerScreen(
   var desktopMode by remember { mutableStateOf(initialDesktopMode) }
   var multiProfileAttached by remember { mutableStateOf(false) }
   var webViewInstance by remember { mutableStateOf<WebView?>(null) }
+  var sandboxNotice by remember { mutableStateOf<String?>(null) }
 
   BackHandler {
     val wv = webViewInstance
@@ -217,9 +218,11 @@ private fun SandboxContainerScreen(
                 Spacer(modifier = Modifier.width(4.dp))
               }
               Text(
-                text = pageTitle.ifBlank { currentUrl },
+                text = sandboxNotice ?: pageTitle.ifBlank { currentUrl },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color =
+                  if (sandboxNotice != null) MaterialTheme.colorScheme.primary
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
@@ -303,6 +306,14 @@ private fun SandboxContainerScreen(
             }
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            setDownloadListener { _, _, _, mimeType, _ ->
+              sandboxNotice =
+                if (mimeType.contains("package-archive")) {
+                  "Load .apk files via Apps -> Load APK to unpack & run"
+                } else {
+                  "Direct file download blocked inside isolated sandbox"
+                }
+            }
 
             webChromeClient =
               object : WebChromeClient() {

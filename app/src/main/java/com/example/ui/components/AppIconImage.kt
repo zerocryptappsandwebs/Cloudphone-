@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import androidx.core.graphics.createBitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,7 +45,7 @@ fun AppIconImage(
         } else {
           val w = draw.intrinsicWidth.coerceAtLeast(96)
           val h = draw.intrinsicHeight.coerceAtLeast(96)
-          val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+          val bmp = createBitmap(w, h)
           val canvas = Canvas(bmp)
           draw.setBounds(0, 0, w, h)
           draw.draw(canvas)

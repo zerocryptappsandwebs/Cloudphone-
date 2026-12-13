@@ -12,7 +12,9 @@ import com.example.data.local.TwinSpaceDatabase
 import com.example.data.local.WorkspaceTag
 import com.example.sandbox.WebSandboxManager
 import java.io.File
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,6 +73,47 @@ class ExampleRobolectricTest {
     val intent = inspector.buildSystemInstallIntent(dummyApk.absolutePath)
     assertNotNull(intent)
     assertEquals("application/vnd.android.package-archive", intent?.type)
+  }
+
+  @Test
+  fun `dropped html file unpacks into local web bundle url`() = runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val inspector = ApkPackageInspector(context)
+    val htmlFile =
+      File(context.cacheDir, "mini_app.html").apply {
+        writeText("<!doctype html><html><head><title>Mini App</title></head><body>Hi</body></html>")
+      }
+
+    val imported = inspector.importDroppedOrPickedFile(Uri.fromFile(htmlFile)).getOrThrow()
+    assertTrue(imported is com.example.data.apk.ImportedFileResult.LocalHtmlApp)
+    val localApp = imported as com.example.data.apk.ImportedFileResult.LocalHtmlApp
+    assertEquals("Mini App", localApp.title)
+    assertTrue(
+      WebSandboxManager.buildLocalBundleUrl(context, localApp.entryFilePath)
+        .startsWith(WebSandboxManager.LOCAL_BUNDLE_PREFIX)
+    )
+  }
+
+  @Test
+  fun `apk install receiver forwards package installer status to bus`() = runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val receiver = com.example.data.apk.ApkInstallReceiver()
+    val statusIntent =
+      android.content.Intent().apply {
+        putExtra(
+          android.content.pm.PackageInstaller.EXTRA_STATUS,
+          android.content.pm.PackageInstaller.STATUS_SUCCESS,
+        )
+      }
+
+    var emitted: com.example.data.apk.ApkInstallEvent? = null
+    val collector =
+      launch(start = CoroutineStart.UNDISPATCHED) {
+        emitted = com.example.data.apk.ApkInstallBus.events.first()
+      }
+    receiver.onReceive(context, statusIntent)
+    collector.join()
+    assertEquals(com.example.data.apk.ApkInstallEvent.Succeeded, emitted)
   }
 
   @Test

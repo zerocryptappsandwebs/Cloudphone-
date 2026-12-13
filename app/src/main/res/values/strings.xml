@@ -2,10 +2,4 @@
     <string name="app_name">TwinSpace</string>
     <string name="device_admin_label">TwinSpace Profile Sandbox</string>
     <string name="device_admin_description">Manages isolated Android Work Profile clones created inside TwinSpace.</string>
-    <string name="nav_clones">Clones</string>
-    <string name="nav_apps">Apps</string>
-    <string name="nav_profiles">Profiles</string>
-    <string name="action_new_clone">New Clone</string>
-    <string name="action_run">Run</string>
-    <string name="action_clone">Clone</string>
 </resources>

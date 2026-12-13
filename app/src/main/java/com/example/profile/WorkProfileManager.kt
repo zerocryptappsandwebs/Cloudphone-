@@ -71,14 +71,22 @@ class WorkProfileManager(private val context: Context) {
       .getOrDefault(false)
   }
 
+  private fun queryUserHandles(): List<UserHandle> {
+    val myHandle = Process.myUserHandle()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      launcherApps?.profiles?.let { if (it.isNotEmpty()) return it }
+    }
+    return userManager?.userProfiles?.takeIf { it.isNotEmpty() } ?: listOf(myHandle)
+  }
+
   fun getDeviceProfiles(): List<DeviceProfileInfo> {
     val myHandle = Process.myUserHandle()
-    val handles = launcherApps?.profiles ?: userManager?.userProfiles ?: listOf(myHandle)
+    val handles = queryUserHandles()
     var secondaryIndex = 1
     return handles.map { handle ->
       val isPrimary = handle == myHandle
       val quiet =
-        if (!isPrimary && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        if (!isPrimary) {
           runCatching { userManager?.isQuietModeEnabled(handle) == true }.getOrDefault(false)
         } else {
           false
@@ -105,8 +113,7 @@ class WorkProfileManager(private val context: Context) {
 
   fun getSecondaryProfileApps(): List<ProfileAppEntry> {
     val myHandle = Process.myUserHandle()
-    val secondaryHandles =
-      (launcherApps?.profiles ?: userManager?.userProfiles ?: emptyList()).filter { it != myHandle }
+    val secondaryHandles = queryUserHandles().filter { it != myHandle }
     if (secondaryHandles.isEmpty()) return emptyList()
     return secondaryHandles.flatMap { handle ->
       runCatching {

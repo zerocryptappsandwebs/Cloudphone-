@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import com.example.data.apk.ApkPackageInspector
+import com.example.data.apk.ImportedFileResult
 import com.example.data.device.InstalledApp
 import com.example.data.device.InstalledAppScanner
 import com.example.data.device.WebAppCatalog
@@ -21,6 +22,13 @@ import com.example.profile.WorkProfileManager
 import com.example.sandbox.WebSandboxManager
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+
+sealed interface DroppedImportOutcome {
+  data class ApkImported(val apk: ImportedApkEntity) : DroppedImportOutcome
+
+  data class HtmlSandboxLaunched(val clone: CloneEntity, val launched: Boolean) :
+    DroppedImportOutcome
+}
 
 sealed interface CloneLaunchResult {
   data class Launched(val message: String) : CloneLaunchResult
@@ -72,6 +80,37 @@ class CloneRepository(
   fun isMultiProfileWebSupported(): Boolean = WebSandboxManager.isMultiProfileSupported()
 
   fun getActiveWebSandboxCount(): Int = WebSandboxManager.getActiveSandboxProfiles().size
+
+  suspend fun importDroppedOrPickedFile(uri: Uri): Result<DroppedImportOutcome> {
+    return apkInspector.importDroppedOrPickedFile(uri).map { imported ->
+      when (imported) {
+        is ImportedFileResult.UnpackedApk -> {
+          val id = importedApkDao.insertImportedApk(imported.apk)
+          DroppedImportOutcome.ApkImported(imported.apk.copy(id = id))
+        }
+        is ImportedFileResult.LocalHtmlApp -> {
+          val bundleUrl = WebSandboxManager.buildLocalBundleUrl(context, imported.entryFilePath)
+          val profileId = "twin_${UUID.randomUUID().toString().take(12)}"
+          val entity =
+            CloneEntity(
+              displayName = imported.title,
+              sourcePackageName = "",
+              engineMode = CloneEngineMode.WEB_SANDBOX.name,
+              workspaceTag = WorkspaceTag.WORK.name,
+              sandboxProfileId = profileId,
+              webUrl = bundleUrl,
+            )
+          val id = cloneDao.insertClone(entity)
+          val saved = entity.copy(id = id)
+          val launched = WebSandboxManager.launchCloneWindow(context, saved)
+          if (launched) {
+            cloneDao.recordLaunch(id, System.currentTimeMillis())
+          }
+          DroppedImportOutcome.HtmlSandboxLaunched(clone = saved, launched = launched)
+        }
+      }
+    }
+  }
 
   suspend fun importApkFromUri(uri: Uri): Result<ImportedApkEntity> {
     val result = apkInspector.importAndUnpackApk(uri)

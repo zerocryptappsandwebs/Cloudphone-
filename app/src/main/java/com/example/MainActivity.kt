@@ -1,29 +1,38 @@
 package com.example
 
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.content.pm.PackageInstaller
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Shield
@@ -39,6 +48,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,12 +58,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -66,7 +81,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.data.apk.ApkPackageInspector
+import com.example.data.apk.ApkInstallBus
+import com.example.data.apk.ApkInstallEvent
 import com.example.data.local.CloneEngineMode
 import com.example.data.local.ImportedApkEntity
 import com.example.data.local.ThemeMode
@@ -121,15 +137,34 @@ private val TopDestinations =
   )
 
 class MainActivity : ComponentActivity() {
+  private var incomingIntentState by mutableStateOf<Intent?>(null)
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
-    setContent { TwinSpaceApp() }
+    incomingIntentState = intent
+    setContent {
+      TwinSpaceApp(
+        incomingIntent = incomingIntentState,
+        onConsumeIncomingIntent = { incomingIntentState = null },
+      )
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    incomingIntentState = intent
   }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TwinSpaceApp(viewModel: TwinSpaceViewModel = viewModel()) {
+fun TwinSpaceApp(
+  incomingIntent: Intent? = null,
+  onConsumeIncomingIntent: () -> Unit = {},
+  viewModel: TwinSpaceViewModel = viewModel(),
+) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -151,47 +186,24 @@ fun TwinSpaceApp(viewModel: TwinSpaceViewModel = viewModel()) {
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
-  DisposableEffect(context) {
-    val installReceiver =
-      object : BroadcastReceiver() {
-        override fun onReceive(ctx: Context?, intent: Intent?) {
-          if (intent == null) return
-          when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-              val confirmIntent =
-                IntentCompat.getParcelableExtra(
-                  intent,
-                  Intent.EXTRA_INTENT,
-                  Intent::class.java,
-                )
-              if (confirmIntent != null) {
-                confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(confirmIntent) }
-              }
-            }
-            PackageInstaller.STATUS_SUCCESS -> {
-              viewModel.refreshEnvironment()
-              viewModel.scanInstalledApps()
-              viewModel.postMessage("App installed! Tap Run to launch it.")
-            }
-            else -> {
-              if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
-                val msg =
-                  intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                    ?: "Installation did not complete"
-                viewModel.postMessage(msg)
-              }
-            }
-          }
+  LaunchedEffect(context) {
+    ApkInstallBus.events.collect { event ->
+      when (event) {
+        is ApkInstallEvent.NeedsUserConfirmation -> {
+          val confirmIntent =
+            Intent(event.confirmIntent).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+          runCatching { context.startActivity(confirmIntent) }
+        }
+        ApkInstallEvent.Succeeded -> {
+          viewModel.refreshEnvironment()
+          viewModel.scanInstalledApps()
+          viewModel.postMessage("App installed! Tap Run to launch it.")
+        }
+        is ApkInstallEvent.Failed -> {
+          viewModel.postMessage(event.message)
         }
       }
-    ContextCompat.registerReceiver(
-      context,
-      installReceiver,
-      IntentFilter(ApkPackageInspector.ACTION_APK_INSTALL_STATUS),
-      ContextCompat.RECEIVER_NOT_EXPORTED,
-    )
-    onDispose { runCatching { context.unregisterReceiver(installReceiver) } }
+    }
   }
 
   TwinSpaceTheme(darkTheme = isDark) {
@@ -200,6 +212,7 @@ fun TwinSpaceApp(viewModel: TwinSpaceViewModel = viewModel()) {
     val snackbarHostState = remember { SnackbarHostState() }
     var activeCloneSheet by remember { mutableStateOf<CloneSheetTarget?>(null) }
     var inspectedApk by remember { mutableStateOf<ImportedApkEntity?>(null) }
+    var isDraggingOver by remember { mutableStateOf(false) }
 
     val navigateToTopRoute: (Any) -> Unit = { route ->
       navController.navigate(route) {
@@ -207,6 +220,33 @@ fun TwinSpaceApp(viewModel: TwinSpaceViewModel = viewModel()) {
         launchSingleTop = true
         restoreState = true
       }
+    }
+
+    LaunchedEffect(incomingIntent) {
+      val intent = incomingIntent ?: return@LaunchedEffect
+      val sharedUri =
+        when (intent.action) {
+          Intent.ACTION_VIEW -> intent.data
+          Intent.ACTION_SEND ->
+            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+              ?: intent.data
+          else -> null
+        }
+      if (sharedUri != null) {
+        val scheme = sharedUri.scheme?.lowercase()
+        if (scheme == "http" || scheme == "https") {
+          viewModel.handleDroppedText(sharedUri.toString())
+        } else {
+          viewModel.importApkFromUri(sharedUri)
+          navigateToTopRoute(AppsRoute)
+        }
+      } else if (intent.action == Intent.ACTION_SEND) {
+        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+        if (!sharedText.isNullOrBlank()) {
+          viewModel.handleDroppedText(sharedText)
+        }
+      }
+      onConsumeIncomingIntent()
     }
 
     val apkPickerLauncher =
@@ -219,9 +259,67 @@ fun TwinSpaceApp(viewModel: TwinSpaceViewModel = viewModel()) {
 
     val openApkPicker: () -> Unit = {
       apkPickerLauncher.launch(
-        arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*")
+        arrayOf(
+          "application/vnd.android.package-archive",
+          "text/html",
+          "application/octet-stream",
+          "*/*",
+        )
       )
     }
+
+    val dropTarget =
+      remember(context, viewModel) {
+        object : DragAndDropTarget {
+          override fun onStarted(event: DragAndDropEvent) {
+            isDraggingOver = true
+          }
+
+          override fun onEntered(event: DragAndDropEvent) {
+            isDraggingOver = true
+          }
+
+          override fun onExited(event: DragAndDropEvent) {
+            isDraggingOver = false
+          }
+
+          override fun onEnded(event: DragAndDropEvent) {
+            isDraggingOver = false
+          }
+
+          override fun onDrop(event: DragAndDropEvent): Boolean {
+            isDraggingOver = false
+            val androidEvent = event.toAndroidDragEvent()
+            val clipData = androidEvent.clipData ?: return false
+            if (clipData.itemCount == 0) return false
+            val activity = context as? ComponentActivity
+            val permissions = activity?.requestDragAndDropPermissions(androidEvent)
+            for (i in 0 until clipData.itemCount) {
+              val item = clipData.getItemAt(i)
+              val uri = item.uri
+              if (uri != null) {
+                val scheme = uri.scheme?.lowercase()
+                if (scheme == "http" || scheme == "https") {
+                  permissions?.release()
+                  viewModel.handleDroppedText(uri.toString())
+                } else {
+                  viewModel.importApkFromUri(uri) { permissions?.release() }
+                  navigateToTopRoute(AppsRoute)
+                }
+                return true
+              }
+              val text = item.text?.toString()
+              if (!text.isNullOrBlank()) {
+                permissions?.release()
+                viewModel.handleDroppedText(text)
+                return true
+              }
+            }
+            permissions?.release()
+            return false
+          }
+        }
+      }
 
     val workProfileLauncher =
       rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -241,6 +339,12 @@ fun TwinSpaceApp(viewModel: TwinSpaceViewModel = viewModel()) {
           "Work Profile provisioning is not supported on this device/emulator configuration. Use In-App Sandbox."
         )
       }
+    }
+
+    LaunchedEffect(uiState.pendingInspectApk) {
+      val apk = uiState.pendingInspectApk ?: return@LaunchedEffect
+      inspectedApk = apk
+      viewModel.clearPendingInspectApk()
     }
 
     LaunchedEffect(uiState.pendingEditUrlFor) {
@@ -265,13 +369,18 @@ fun TwinSpaceApp(viewModel: TwinSpaceViewModel = viewModel()) {
       viewModel.clearSnackbar()
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-      val useNavRail = maxWidth >= 600.dp
+    Box(
+      modifier =
+        Modifier.fillMaxSize()
+          .dragAndDropTarget(shouldStartDragAndDrop = { true }, target = dropTarget)
+    ) {
+      BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useNavRail = maxWidth >= 600.dp
 
-      Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        Scaffold(
+          modifier = Modifier.fillMaxSize(),
+          contentWindowInsets = WindowInsets.safeDrawing,
+          snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
           val isOnProfiles = backStackEntry?.destination?.hasRoute(ProfilesRoute::class) == true
           if (!isOnProfiles) {
@@ -387,6 +496,58 @@ fun TwinSpaceApp(viewModel: TwinSpaceViewModel = viewModel()) {
                   onSelectThemeMode = viewModel::setThemeMode,
                 )
               }
+            }
+          }
+        }
+      }
+      }
+
+      AnimatedVisibility(
+        visible = isDraggingOver,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier.fillMaxSize(),
+      ) {
+        Box(
+          modifier =
+            Modifier.fillMaxSize()
+              .background(MaterialTheme.colorScheme.background.copy(alpha = 0.85f))
+              .padding(24.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+            modifier =
+              Modifier.border(
+                2.dp,
+                MaterialTheme.colorScheme.primary,
+                RoundedCornerShape(24.dp),
+              ),
+          ) {
+            Column(
+              modifier = Modifier.padding(horizontal = 32.dp, vertical = 28.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Default.UploadFile,
+                contentDescription = "Drop file to run in TwinSpace",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(48.dp),
+              )
+              Text(
+                text = "Drop File to Unpack & Run",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+              )
+              Text(
+                text = "Supports Android .apk packages, .html web apps, and links",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+              )
             }
           }
         }
